@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { ALL_MODULES, SYNAPSE_LINKS } from '../data';
 import { Discipline } from '../types/science';
 import { disposeObjectTree } from '../simulation/renderers/labUtils';
+import { applyStudioIBL, createTextBadgeSprite } from '../graphics/pbrMaterials';
 
 interface SynapseNexusCanvasProps {
   completedModules: string[];
@@ -10,10 +11,10 @@ interface SynapseNexusCanvasProps {
   onSelectModule: (id: string) => void;
 }
 
-const DISC_COLOR: Record<Discipline, number> = {
-  biology: 0x10b981,
-  chemistry: 0x38bdf8,
-  physics: 0xa855f7,
+const DISC_COLOR: Record<Discipline, { num: number; hex: string }> = {
+  biology: { num: 0x10b981, hex: '#10b981' },
+  chemistry: { num: 0x38bdf8, hex: '#38bdf8' },
+  physics: { num: 0xa855f7, hex: '#a855f7' },
 };
 
 export const SynapseNexusCanvas: React.FC<SynapseNexusCanvasProps> = ({
@@ -33,27 +34,52 @@ export const SynapseNexusCanvas: React.FC<SynapseNexusCanvasProps> = ({
     scene.background = new THREE.Color(0x050814);
 
     const camera = new THREE.PerspectiveCamera(
-      48,
+      46,
       container.clientWidth / Math.max(1, container.clientHeight),
       0.1,
       200
     );
-    camera.position.set(0, 6, 28);
+    camera.position.set(0, 5.5, 27);
 
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setSize(container.clientWidth, container.clientHeight);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
     container.appendChild(renderer.domElement);
 
-    scene.add(new THREE.AmbientLight(0xcbd5e1, 0.8));
+    const disposeIBL = applyStudioIBL(renderer, scene);
+
+    scene.add(new THREE.AmbientLight(0xcbd5e1, 0.75));
     const pointLight = new THREE.PointLight(0x38bdf8, 2.2, 70);
     pointLight.position.set(8, 12, 14);
     scene.add(pointLight);
 
+    // Starfield backdrop
+    const starPos = new Float32Array(240 * 3);
+    for (let i = 0; i < 240; i++) {
+      starPos[i * 3] = Math.sin(i * 12.9898) * 55;
+      starPos[i * 3 + 1] = Math.cos(i * 78.233) * 40;
+      starPos[i * 3 + 2] = -25 - (i % 30);
+    }
+    const starGeo = new THREE.BufferGeometry();
+    starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+    scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0x94a3b8, size: 0.22 })));
+
     const graphGroup = new THREE.Group();
     scene.add(graphGroup);
 
-    // Position 45 modules on 3 discipline orbital tiers
+    // Central Holographic Synapse Core
+    const centralCore = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(1.15, 1),
+      new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xf59e0b, emissiveIntensity: 1.2, wireframe: true })
+    );
+    const centralInner = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.65, 0),
+      new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x38bdf8, emissiveIntensity: 1.5 })
+    );
+    graphGroup.add(centralCore, centralInner);
+
+    // Position 45 modules on 3 discipline orbital rings with subtle ring guides & labels
     const nodePositions = new Map<string, THREE.Vector3>();
     const nodeMeshes: THREE.Mesh[] = [];
 
@@ -61,7 +87,15 @@ export const SynapseNexusCanvas: React.FC<SynapseNexusCanvasProps> = ({
     const chemMods = ALL_MODULES.filter((m) => m.discipline === 'chemistry');
     const physMods = ALL_MODULES.filter((m) => m.discipline === 'physics');
 
-    const placeRing = (mods: typeof ALL_MODULES, yBase: number, radius: number, tilt: number) => {
+    const placeRing = (mods: typeof ALL_MODULES, yBase: number, radius: number, tilt: number, colorNum: number) => {
+      const guide = new THREE.Mesh(
+        new THREE.TorusGeometry(radius, 0.035, 8, 64),
+        new THREE.MeshBasicMaterial({ color: colorNum, transparent: true, opacity: 0.25 })
+      );
+      guide.rotation.x = Math.PI / 2;
+      guide.position.y = yBase;
+      graphGroup.add(guide);
+
       mods.forEach((m, idx) => {
         const a = (idx / mods.length) * Math.PI * 2;
         const pos = new THREE.Vector3(
@@ -70,21 +104,31 @@ export const SynapseNexusCanvas: React.FC<SynapseNexusCanvasProps> = ({
           Math.sin(a) * radius
         );
         nodePositions.set(m.id, pos);
-        const col = DISC_COLOR[m.discipline];
+        const dc = DISC_COLOR[m.discipline];
         const sphere = new THREE.Mesh(
-          new THREE.SphereGeometry(0.45, 20, 20),
-          new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.7, roughness: 0.2 })
+          new THREE.SphereGeometry(0.45, 22, 22),
+          new THREE.MeshPhysicalMaterial({
+            color: dc.num,
+            emissive: dc.num,
+            emissiveIntensity: 0.75,
+            roughness: 0.18,
+            clearcoat: 0.7,
+          })
         );
         sphere.position.copy(pos);
         sphere.userData = { moduleId: m.id };
         graphGroup.add(sphere);
         nodeMeshes.push(sphere);
+
+        const badge = createTextBadgeSprite(m.id, dc.hex, 1.05);
+        badge.position.set(pos.x, pos.y + 0.72, pos.z);
+        graphGroup.add(badge);
       });
     };
 
-    placeRing(bioMods, 4.2, 8.8, 1.1);
-    placeRing(chemMods, 0.0, 10.6, 1.4);
-    placeRing(physMods, -4.2, 8.8, 1.1);
+    placeRing(bioMods, 4.4, 8.8, 1.0, DISC_COLOR.biology.num);
+    placeRing(chemMods, 0.0, 10.6, 1.2, DISC_COLOR.chemistry.num);
+    placeRing(physMods, -4.4, 8.8, 1.0, DISC_COLOR.physics.num);
 
     // Build 72 glowing Bezier Synapse Edges + Pulse Particles
     const edgeObjects: { line: THREE.Line; curve: THREE.QuadraticBezierCurve3; fromId: string; toId: string; pulse: THREE.Mesh }[] = [];
@@ -93,11 +137,11 @@ export const SynapseNexusCanvas: React.FC<SynapseNexusCanvasProps> = ({
       const p1 = nodePositions.get(link.fromId);
       const p2 = nodePositions.get(link.toId);
       if (!p1 || !p2) continue;
-      const mid = p1.clone().add(p2).multiplyScalar(0.42);
+      const mid = p1.clone().add(p2).multiplyScalar(0.38);
       const curve = new THREE.QuadraticBezierCurve3(p1, mid, p2);
       const pts = curve.getPoints(20);
       const geo = new THREE.BufferGeometry().setFromPoints(pts);
-      const mat = new THREE.LineBasicMaterial({ color: 0x475569, transparent: true, opacity: 0.35 });
+      const mat = new THREE.LineBasicMaterial({ color: 0x475569, transparent: true, opacity: 0.32 });
       const line = new THREE.Line(geo, mat);
       graphGroup.add(line);
 
@@ -109,7 +153,6 @@ export const SynapseNexusCanvas: React.FC<SynapseNexusCanvasProps> = ({
       edgeObjects.push({ line, curve, fromId: link.fromId, toId: link.toId, pulse });
     }
 
-    // Drag to rotate + click to select node
     let dragging = false;
     let movedDist = 0;
     let lastPos = { x: 0, y: 0 };
@@ -167,6 +210,8 @@ export const SynapseNexusCanvas: React.FC<SynapseNexusCanvasProps> = ({
       rafId = requestAnimationFrame(animate);
       t += 0.016;
       if (!dragging) graphGroup.rotation.y += 0.0018;
+      centralCore.rotation.y = -t * 0.6;
+      centralInner.rotation.x = t * 0.9;
 
       const { completedModules: cm, selectedModuleId: sel } = propsRef.current;
 
@@ -174,8 +219,8 @@ export const SynapseNexusCanvas: React.FC<SynapseNexusCanvasProps> = ({
         const id = mesh.userData.moduleId as string;
         const done = cm.includes(id);
         const isSel = id === sel;
-        const mat = mesh.material as THREE.MeshStandardMaterial;
-        mat.emissiveIntensity = isSel ? 2.2 : done ? 1.4 : 0.45;
+        const mat = mesh.material as THREE.MeshPhysicalMaterial;
+        mat.emissiveIntensity = isSel ? 2.1 : done ? 1.35 : 0.45;
         mesh.scale.setScalar(isSel ? 1.48 : done ? 1.15 : 0.88);
       }
 
@@ -184,7 +229,7 @@ export const SynapseNexusCanvas: React.FC<SynapseNexusCanvasProps> = ({
         const focused = sel === e.fromId || sel === e.toId;
         const mat = e.line.material as THREE.LineBasicMaterial;
         mat.color.setHex(focused ? 0xfacc15 : active ? 0x38bdf8 : 0x334155);
-        mat.opacity = focused ? 0.95 : active ? 0.65 : 0.22;
+        mat.opacity = focused ? 0.95 : active ? 0.65 : 0.2;
         e.pulse.visible = active || focused;
         if (e.pulse.visible) {
           e.pulse.position.copy(e.curve.getPointAt((t * 0.35 + idx * 0.07) % 1));
@@ -202,6 +247,7 @@ export const SynapseNexusCanvas: React.FC<SynapseNexusCanvasProps> = ({
       window.removeEventListener('mouseup', onUp);
       renderer.domElement.removeEventListener('wheel', onWheel);
       window.removeEventListener('resize', onResize);
+      disposeIBL();
       disposeObjectTree(scene);
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {

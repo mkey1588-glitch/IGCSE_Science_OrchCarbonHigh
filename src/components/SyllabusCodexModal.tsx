@@ -29,7 +29,8 @@ export const SyllabusCodexModal: React.FC<SyllabusCodexModalProps> = ({
         m.title.toLowerCase().includes(q) ||
         m.questTitle.toLowerCase().includes(q) ||
         m.everydayScenario.toLowerCase().includes(q) ||
-        m.objectives.some((o) => o.text.toLowerCase().includes(q))
+        m.objectives.some((o) => o.text.toLowerCase().includes(q)) ||
+        (m.keyFacts?.some((f) => f.toLowerCase().includes(q)) ?? false)
       );
     });
   }, [query, filterDisc, tierFilter]);
@@ -37,21 +38,21 @@ export const SyllabusCodexModal: React.FC<SyllabusCodexModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-3 md:p-6">
       <div className="glass-panel w-full max-w-6xl h-[90vh] rounded-3xl overflow-hidden flex flex-col">
-        <div className="px-6 py-4 border-b border-slate-700/60 flex flex-wrap items-center justify-between gap-4 bg-slate-900/60">
-          <div className="flex items-center gap-3">
-            <BookOpen className="w-5 h-5 text-sky-400" />
-            <div>
-              <h2 className="text-lg font-bold text-white">
+        <div className="px-6 py-4 border-b border-slate-700/60 flex items-center justify-between gap-4 bg-slate-900/60">
+          <div className="flex items-center gap-3 min-w-0">
+            <BookOpen className="w-5 h-5 text-sky-400 shrink-0" />
+            <div className="min-w-0">
+              <h2 className="text-base md:text-lg font-bold text-white truncate">
                 Complete Cambridge IGCSE Science Syllabus Codex (45/45 Modules)
               </h2>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-slate-400 truncate">
                 Co-ordinated Sciences (0654) + Biology (0610) + Chemistry (0620) + Physics (0625) · Core & Extended
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
+            className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 shrink-0 cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>

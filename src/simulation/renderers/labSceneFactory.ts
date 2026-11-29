@@ -9,7 +9,9 @@ import { buildGeneticsEvolutionScene } from './geneticsEvolutionRenderer';
 import { buildMechanicsEnergyScene } from './mechanicsEnergyRenderer';
 import { buildWavesOpticsCircuitsScene } from './wavesOpticsCircuitsRenderer';
 import { buildNuclearSpaceScene } from './nuclearSpaceRenderer';
-import { createGlowMaterial, createStudioPedestal } from './labUtils';
+import { createGlowMaterial } from './labUtils';
+import { buildDigitalInstrument, buildLabBenchPedestal } from '../../graphics/apparatusBuilders';
+import { createBorosilicateGlass, createBrushedMetal } from '../../graphics/pbrMaterials';
 import { SimulationOutput } from '../../types/science';
 
 const PARTICLE_THERMAL_IDS = new Set(['C01', 'C05', 'C06', 'P04', 'P05']);
@@ -37,16 +39,31 @@ export function createLabSceneController(
   if (WAVES_CIRCUITS_IDS.has(id)) return buildWavesOpticsCircuitsScene(id, initialParams, initialSim);
   if (NUCLEAR_SPACE_IDS.has(id)) return buildNuclearSpaceScene(id, initialParams, initialSim);
 
-  // Coupled Multi-Science Synthesis Crisis Reactor Visualization (SYN-*)
+  // Coupled Multi-Science Synthesis Crisis Tokamak / Reactor Visualization (SYN-*)
   const group = new THREE.Group();
-  group.add(createStudioPedestal(0xf59e0b));
-  const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.85, 1), createGlowMaterial(0xf59e0b, 1.5));
-  core.position.y = 1.75;
-  group.add(core);
+  group.add(buildLabBenchPedestal(0xf59e0b));
 
-  const ringBio = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.06, 12, 48), createGlowMaterial(0x10b981, 1.4));
-  const ringChem = new THREE.Mesh(new THREE.TorusGeometry(1.85, 0.06, 12, 48), createGlowMaterial(0x38bdf8, 1.4));
-  const ringPhys = new THREE.Mesh(new THREE.TorusGeometry(2.2, 0.06, 12, 48), createGlowMaterial(0xa855f7, 1.4));
+  const chrome = createBrushedMetal(0xcbd5e1, 0.22, 0.9);
+  const containment = new THREE.Mesh(new THREE.SphereGeometry(2.35, 32, 24), createBorosilicateGlass(0xdbeafe, 0.16));
+  containment.position.y = 1.75;
+  const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.8, 2), createGlowMaterial(0xf59e0b, 1.5));
+  core.position.y = 1.75;
+  group.add(containment, core);
+
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2;
+    const pylon = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 2.2, 12), chrome);
+    pylon.position.set(Math.cos(a) * 2.45, 1.1, Math.sin(a) * 2.45);
+    group.add(pylon);
+  }
+  const meter = buildDigitalInstrument('SYNTHESIS', 0xf59e0b);
+  meter.position.set(-2.5, 0, 1.2);
+  meter.rotation.y = 0.5;
+  group.add(meter);
+
+  const ringBio = new THREE.Mesh(new THREE.TorusGeometry(1.45, 0.06, 14, 48), createGlowMaterial(0x10b981, 1.4));
+  const ringChem = new THREE.Mesh(new THREE.TorusGeometry(1.78, 0.06, 14, 48), createGlowMaterial(0x38bdf8, 1.4));
+  const ringPhys = new THREE.Mesh(new THREE.TorusGeometry(2.1, 0.06, 14, 48), createGlowMaterial(0xa855f7, 1.4));
   ringBio.position.y = ringChem.position.y = ringPhys.position.y = 1.75;
   group.add(ringBio, ringChem, ringPhys);
 

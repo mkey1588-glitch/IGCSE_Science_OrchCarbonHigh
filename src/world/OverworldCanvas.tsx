@@ -7,6 +7,8 @@ import { BeaconHandle, buildVeridiaWorld, getTerrainHeight } from './worldBuilde
 import { DISTRICT_MAP, DISTRICTS } from '../data';
 import { DistrictId, TimeOfDay } from '../types/science';
 import { disposeObjectTree } from '../simulation/renderers/labUtils';
+import { applyStudioIBL } from '../graphics/pbrMaterials';
+import { animateCharacter, buildArticulatedCharacter } from '../graphics/modelFactory';
 
 export interface NearbyPrompt {
   kind: 'module' | 'synthesis' | 'landmark';
@@ -24,6 +26,17 @@ interface OverworldCanvasProps {
   onDistrictChange: (districtId: DistrictId) => void;
   onNearbyChange: (nearby: NearbyPrompt | null) => void;
   onSelectBeacon: (kind: 'module' | 'synthesis' | 'landmark', id: string) => void;
+}
+
+function getPromenadeSpawnForDistrict(id: DistrictId): { pos: THREE.Vector3; yaw: number } {
+  const dist = DISTRICT_MAP[id];
+  const [cx, cz] = dist.center;
+  // Place player 7 units inward toward central harbor bay so the camera sits over open promenade facing the district buildings
+  const dirToCenter = new THREE.Vector2(-cx, -cz).normalize();
+  const sx = cx + dirToCenter.x * 7.5;
+  const sz = cz + dirToCenter.y * 7.5;
+  const yaw = Math.atan2(dirToCenter.x, dirToCenter.y);
+  return { pos: new THREE.Vector3(sx, getTerrainHeight(sx, sz), sz), yaw };
 }
 
 export const OverworldCanvas: React.FC<OverworldCanvasProps> = ({
@@ -51,17 +64,18 @@ export const OverworldCanvas: React.FC<OverworldCanvasProps> = ({
   const callbacksRef = useRef({ onDistrictChange, onNearbyChange, onSelectBeacon });
   callbacksRef.current = { onDistrictChange, onNearbyChange, onSelectBeacon };
 
+  const initialSpawn = getPromenadeSpawnForDistrict('kitchen');
   const playerTargetRef = useRef<THREE.Vector3 | null>(null);
-  const playerPosRef = useRef<THREE.Vector3>(new THREE.Vector3(0, getTerrainHeight(0, 34), 34));
+  const playerPosRef = useRef<THREE.Vector3>(initialSpawn.pos);
+  const yawOverrideRef = useRef<number | null>(initialSpawn.yaw);
   const scannerWaveRef = useRef<{ active: boolean; radius: number }>({ active: false, radius: 0 });
 
   // Handle Fast Travel Teleport
   useEffect(() => {
     if (!teleportDistrictSignal) return;
-    const dist = DISTRICT_MAP[teleportDistrictSignal.id];
-    if (!dist) return;
-    const [cx, cz] = dist.center;
-    playerPosRef.current.set(cx, getTerrainHeight(cx, cz), cz + 6);
+    const spawn = getPromenadeSpawnForDistrict(teleportDistrictSignal.id);
+    playerPosRef.current.copy(spawn.pos);
+    yawOverrideRef.current = spawn.yaw;
     playerTargetRef.current = null;
   }, [teleportDistrictSignal]);
 
@@ -78,31 +92,33 @@ export const OverworldCanvas: React.FC<OverworldCanvasProps> = ({
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x0c192c);
-    scene.fog = new THREE.FogExp2(0x0c192c, 0.0085);
+    scene.fog = new THREE.FogExp2(0x0c192c, 0.0055);
 
     const camera = new THREE.PerspectiveCamera(
-      52,
+      50,
       container.clientWidth / Math.max(1, container.clientHeight),
       0.2,
-      260
+      320
     );
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     renderer.setSize(container.clientWidth, container.clientHeight);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
+    renderer.toneMappingExposure = 1.08;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.appendChild(renderer.domElement);
+
+    const disposeIBL = applyStudioIBL(renderer, scene);
 
     const composer = new EffectComposer(renderer);
     composer.addPass(new RenderPass(scene, camera));
     const bloom = new UnrealBloomPass(
       new THREE.Vector2(container.clientWidth, container.clientHeight),
-      0.28,
-      0.4,
-      0.86
+      0.24,
+      0.42,
+      0.88
     );
     composer.addPass(bloom);
 
@@ -111,41 +127,35 @@ export const OverworldCanvas: React.FC<OverworldCanvasProps> = ({
     scene.add(hemiLight);
 
     const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.55);
-    sunLight.position.set(38, 52, 28);
+    sunLight.position.set(42, 58, 30);
     sunLight.castShadow = true;
     sunLight.shadow.mapSize.set(1024, 1024);
     sunLight.shadow.camera.near = 5;
-    sunLight.shadow.camera.far = 140;
-    sunLight.shadow.camera.left = -62;
-    sunLight.shadow.camera.right = 62;
-    sunLight.shadow.camera.top = 62;
-    sunLight.shadow.camera.bottom = -62;
+    sunLight.shadow.camera.far = 155;
+    sunLight.shadow.camera.left = -64;
+    sunLight.shadow.camera.right = 64;
+    sunLight.shadow.camera.top = 64;
+    sunLight.shadow.camera.bottom = -64;
     scene.add(sunLight);
 
     const world = buildVeridiaWorld();
     scene.add(world.root);
 
-    // Explorer Avatar
-    const avatar = new THREE.Group();
-    const torso = new THREE.Mesh(
-      new THREE.CapsuleGeometry(0.42, 0.85, 8, 16),
-      new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.35, metalness: 0.2 })
-    );
-    torso.position.y = 0.85;
-    torso.castShadow = true;
-    const visor = new THREE.Mesh(
-      new THREE.BoxGeometry(0.55, 0.24, 0.35),
-      new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xf59e0b, emissiveIntensity: 1.4 })
-    );
-    visor.position.set(0, 1.25, 0.25);
+    // Articulated Explorer Avatar
+    const explorer = buildArticulatedCharacter({
+      coatColor: 0xf8fafc,
+      accentColor: 0x38bdf8,
+      hatType: 'visor',
+      withBackpack: true,
+    });
     const haloRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.65, 0.78, 24),
+      new THREE.RingGeometry(0.65, 0.78, 28),
       new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide })
     );
     haloRing.rotation.x = -Math.PI / 2;
-    haloRing.position.y = 0.12;
-    avatar.add(torso, visor, haloRing);
-    scene.add(avatar);
+    haloRing.position.y = 0.08;
+    explorer.group.add(haloRing);
+    scene.add(explorer.group);
 
     // Field Scanner Ring
     const scanRingMat = new THREE.MeshBasicMaterial({
@@ -161,9 +171,9 @@ export const OverworldCanvas: React.FC<OverworldCanvasProps> = ({
 
     // Input State
     const keys = new Set<string>();
-    let yaw = 0;
-    let pitch = 0.55;
-    let camDist = 17;
+    let yaw = initialSpawn.yaw;
+    let pitch = 0.48;
+    let camDist = 15.5;
     let isOrbiting = false;
     let lastMouse = { x: 0, y: 0 };
     let pointerDownPos = { x: 0, y: 0 };
@@ -194,7 +204,7 @@ export const OverworldCanvas: React.FC<OverworldCanvasProps> = ({
       const dy = e.clientY - lastMouse.y;
       lastMouse = { x: e.clientX, y: e.clientY };
       yaw -= dx * 0.006;
-      pitch = THREE.MathUtils.clamp(pitch + dy * 0.005, 0.22, 1.15);
+      pitch = THREE.MathUtils.clamp(pitch + dy * 0.005, 0.22, 1.12);
     };
 
     const onMouseUp = (e: MouseEvent) => {
@@ -222,7 +232,6 @@ export const OverworldCanvas: React.FC<OverworldCanvasProps> = ({
         return;
       }
 
-      // Click on terrain to walk there
       const groundHits = raycaster.intersectObject(world.root, true);
       if (groundHits.length > 0) {
         const pt = groundHits[0].point;
@@ -234,7 +243,7 @@ export const OverworldCanvas: React.FC<OverworldCanvasProps> = ({
 
     const onWheel = (e: WheelEvent) => {
       if (pausedRef.current) return;
-      camDist = THREE.MathUtils.clamp(camDist + e.deltaY * 0.015, 8, 34);
+      camDist = THREE.MathUtils.clamp(camDist + e.deltaY * 0.015, 7.5, 32);
     };
 
     const onContextMenu = (e: MouseEvent) => e.preventDefault();
@@ -272,34 +281,47 @@ export const OverworldCanvas: React.FC<OverworldCanvasProps> = ({
       if (pausedRef.current) return;
       elapsed += dt;
 
+      if (yawOverrideRef.current !== null) {
+        yaw = yawOverrideRef.current;
+        yawOverrideRef.current = null;
+        camera.position.set(
+          playerPosRef.current.x + Math.sin(yaw) * Math.cos(pitch) * camDist,
+          playerPosRef.current.y + 1.6 + Math.sin(pitch) * camDist,
+          playerPosRef.current.z + Math.cos(yaw) * Math.cos(pitch) * camDist
+        );
+      }
+
       // Time-of-Day atmosphere
       const tod = timeOfDayRef.current;
       if (tod === 'day') {
-        scene.background = new THREE.Color(0x0f253f);
-        (scene.fog as THREE.FogExp2).color.setHex(0x0f253f);
+        world.skyUniforms.uTopColor.value.setHex(0x0c2d57);
+        world.skyUniforms.uHorizonColor.value.setHex(0x38bdf8);
+        (scene.fog as THREE.FogExp2).color.setHex(0x163859);
         sunLight.color.setHex(0xfffbeb);
         sunLight.intensity = 1.55;
-        hemiLight.intensity = 0.85;
+        hemiLight.intensity = 0.9;
         world.waterUniforms.uSunColor.value.setHex(0xbae6fd);
       } else if (tod === 'sunset') {
-        scene.background = new THREE.Color(0x281733);
-        (scene.fog as THREE.FogExp2).color.setHex(0x281733);
+        world.skyUniforms.uTopColor.value.setHex(0x1e1b4b);
+        world.skyUniforms.uHorizonColor.value.setHex(0xf97316);
+        (scene.fog as THREE.FogExp2).color.setHex(0x3b1d3d);
         sunLight.color.setHex(0xfb923c);
         sunLight.intensity = 1.35;
-        hemiLight.intensity = 0.65;
+        hemiLight.intensity = 0.68;
         world.waterUniforms.uSunColor.value.setHex(0xfdba74);
       } else {
-        scene.background = new THREE.Color(0x050914);
+        world.skyUniforms.uTopColor.value.setHex(0x030712);
+        world.skyUniforms.uHorizonColor.value.setHex(0x1e1b4b);
         (scene.fog as THREE.FogExp2).color.setHex(0x050914);
         sunLight.color.setHex(0x818cf8);
-        sunLight.intensity = 0.65;
-        hemiLight.intensity = 0.45;
+        sunLight.intensity = 0.7;
+        hemiLight.intensity = 0.5;
         world.waterUniforms.uSunColor.value.setHex(0x6366f1);
       }
 
       // WASD / Arrow movement + click-to-move
-      const sprint = keys.has('shift') ? 1.65 : 1.0;
-      const moveSpeed = 13.5 * sprint;
+      const sprint = keys.has('shift');
+      const moveSpeed = 13.5 * (sprint ? 1.65 : 1.0);
       const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
       const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
       const moveDir = new THREE.Vector3();
@@ -308,56 +330,54 @@ export const OverworldCanvas: React.FC<OverworldCanvasProps> = ({
       if (keys.has('d') || keys.has('arrowright')) moveDir.add(right);
       if (keys.has('a') || keys.has('arrowleft')) moveDir.sub(right);
 
+      let isMoving = false;
       if (moveDir.lengthSq() > 0.01) {
+        isMoving = true;
         playerTargetRef.current = null;
         moveDir.normalize().multiplyScalar(moveSpeed * dt);
         const nx = THREE.MathUtils.clamp(playerPosRef.current.x + moveDir.x, -56, 56);
         const nz = THREE.MathUtils.clamp(playerPosRef.current.z + moveDir.z, -56, 56);
-        if (Math.hypot(nx, nz) > 16.5) {
+        if (Math.hypot(nx, nz) > 16.2) {
           playerPosRef.current.set(nx, getTerrainHeight(nx, nz), nz);
         }
-        avatar.rotation.y = Math.atan2(moveDir.x, moveDir.z);
+        explorer.group.rotation.y = Math.atan2(moveDir.x, moveDir.z);
       } else if (playerTargetRef.current) {
         const diff = new THREE.Vector3().subVectors(playerTargetRef.current, playerPosRef.current);
         diff.y = 0;
         if (diff.length() < 0.6) {
           playerTargetRef.current = null;
         } else {
+          isMoving = true;
           diff.normalize().multiplyScalar(moveSpeed * dt);
           const nx = playerPosRef.current.x + diff.x;
           const nz = playerPosRef.current.z + diff.z;
-          if (Math.hypot(nx, nz) > 16.5) {
+          if (Math.hypot(nx, nz) > 16.2) {
             playerPosRef.current.set(nx, getTerrainHeight(nx, nz), nz);
           }
-          avatar.rotation.y = Math.atan2(diff.x, diff.z);
+          explorer.group.rotation.y = Math.atan2(diff.x, diff.z);
         }
       }
 
-      avatar.position.copy(playerPosRef.current);
+      explorer.group.position.copy(playerPosRef.current);
+      animateCharacter(explorer, elapsed, isMoving, sprint);
 
-      // Camera smooth follow
+      // Camera smooth follow with ground-height floor clamp
       const camTarget = new THREE.Vector3(
         playerPosRef.current.x,
-        playerPosRef.current.y + 1.4,
+        playerPosRef.current.y + 1.5,
         playerPosRef.current.z
       );
-      const camOffset = new THREE.Vector3(
-        Math.sin(yaw) * Math.cos(pitch) * camDist,
-        Math.sin(pitch) * camDist,
-        Math.cos(yaw) * Math.cos(pitch) * camDist
+      const desiredPos = new THREE.Vector3(
+        camTarget.x + Math.sin(yaw) * Math.cos(pitch) * camDist,
+        camTarget.y + Math.sin(pitch) * camDist,
+        camTarget.z + Math.cos(yaw) * Math.cos(pitch) * camDist
       );
-      camera.position.lerp(camTarget.clone().add(camOffset), 0.14);
+      const minCamY = getTerrainHeight(desiredPos.x, desiredPos.z) + 1.8;
+      if (desiredPos.y < minCamY) desiredPos.y = minCamY;
+      camera.position.lerp(desiredPos, 0.16);
       camera.lookAt(camTarget);
 
-      // Animate World Elements
-      world.waterUniforms.uTime.value = elapsed;
-      world.turbines.forEach((t, i) => (t.rotation.x = elapsed * (1.8 + i * 0.2)));
-      world.lighthouseBeam.parent!.rotation.y = elapsed * 0.45;
-      const tramAngle = elapsed * 0.22;
-      world.tramGroup.position.set(Math.cos(tramAngle) * 25.5, 0.85, Math.sin(tramAngle) * 25.5);
-      world.tramGroup.rotation.y = -tramAngle;
-      world.ferryGroup.position.set(Math.cos(elapsed * 0.3) * 9.5, -0.3 + Math.sin(elapsed * 2) * 0.08, Math.sin(elapsed * 0.3) * 9.5);
-      world.ferryGroup.rotation.y = -elapsed * 0.3;
+      world.animateWorld(elapsed, tod === 'night');
 
       // Scanner wave
       if (scannerWaveRef.current.active) {
@@ -372,14 +392,16 @@ export const OverworldCanvas: React.FC<OverworldCanvasProps> = ({
         }
       }
 
-      // Beacons bob + completion tint + nearest detection
+      // Beacons animation + nearest detection
       const { completedModules: cm, completedSyntheses: cs, discoveredLandmarks: dl } = completedRef.current;
       let nearest: BeaconHandle | null = null;
-      let nearestDist = 4.6;
+      let nearestDist = 4.8;
 
       for (const b of world.beacons) {
         b.coreMesh.rotation.y = elapsed * 1.4;
-        b.coreMesh.position.y = (b.kind === 'synthesis' ? 1.7 : 1.45) + Math.sin(elapsed * 2.5 + b.worldPos.x) * 0.14;
+        b.outerRing.rotation.y = -elapsed * 1.1;
+        b.outerRing.rotation.x = Math.sin(elapsed * 0.9 + b.worldPos.x) * 0.45;
+        b.coreMesh.position.y = (b.kind === 'synthesis' ? 1.72 : 1.48) + Math.sin(elapsed * 2.5 + b.worldPos.x) * 0.12;
         const done =
           b.kind === 'module'
             ? cm.includes(b.id)
@@ -387,7 +409,7 @@ export const OverworldCanvas: React.FC<OverworldCanvasProps> = ({
             ? cs.includes(b.id)
             : dl.includes(b.id);
         const mat = b.coreMesh.material as THREE.MeshStandardMaterial;
-        mat.emissiveIntensity = done ? 0.55 : 1.55;
+        mat.emissiveIntensity = done ? 0.5 : 1.45;
         b.ringMesh.scale.setScalar(done ? 1.15 : 1.0 + Math.sin(elapsed * 3) * 0.08);
 
         const d = playerPosRef.current.distanceTo(b.worldPos);
@@ -403,7 +425,6 @@ export const OverworldCanvas: React.FC<OverworldCanvasProps> = ({
         callbacksRef.current.onNearbyChange(nearest ? { kind: nearest.kind, id: nearest.id } : null);
       }
 
-      // Nearest district detection
       let closestDist: DistrictId = lastDistrict;
       let bestD = Infinity;
       for (const d of DISTRICTS) {
@@ -433,6 +454,7 @@ export const OverworldCanvas: React.FC<OverworldCanvasProps> = ({
       renderer.domElement.removeEventListener('wheel', onWheel);
       renderer.domElement.removeEventListener('contextmenu', onContextMenu);
       window.removeEventListener('resize', onResize);
+      disposeIBL();
       disposeObjectTree(scene);
       composer.dispose();
       renderer.dispose();

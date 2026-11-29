@@ -21,7 +21,15 @@ export const CHEMISTRY_MODULES: ScienceModule[] = [
     objectives: [
       { code: '1.1.1', tier: 'Core', text: 'Describe particle arrangement, separation and motion in solids, liquids and gases.' },
       { code: '1.1.3', tier: 'Core', text: 'Explain melting, boiling, evaporation and condensation via kinetic particle theory.' },
+      { code: '1.1.4', tier: 'Core', text: 'Interpret heating and cooling curves (exothermic condensation and freezing plateaus) and describe Brownian motion.' },
+      { code: '1.2.1', tier: 'Core', text: 'Define diffusion as the net random movement of particles from higher to lower concentration.' },
       { code: '1.2.2', tier: 'Extended', text: 'Explain how relative molecular mass (Mr) and temperature govern rate of gas diffusion (NH₃ + HCl → NH₄Cl).' },
+    ],
+    keyFacts: [
+      'Heating curve plateaus (melting & boiling) absorb thermal energy to overcome intermolecular attractions without raising average kinetic energy or temperature.',
+      'Cooling curve plateaus (condensation & freezing) are exothermic: forming attractions between particles releases thermal energy so temperature stays constant until the change of state finishes.',
+      'Brownian motion shows random, erratic zig-zag motion of visible smoke or pollen particles caused by uneven collisions with fast-moving invisible gas or liquid molecules.',
+      'Gas diffusion rate increases with higher temperature and lower relative molecular mass (Mr); in NH₃ (Mr = 17) vs HCl (Mr = 36.5), the white NH₄Cl ring forms nearer the HCl end.',
     ],
     controls: [
       { id: 'heatInput', label: 'Thermal Energy Added', unit: 'kJ', min: 0, max: 100, step: 2, defaultValue: 18 },
@@ -40,6 +48,30 @@ export const CHEMISTRY_MODULES: ScienceModule[] = [
         ],
         correctIndex: 1,
         explanation: 'At the boiling plateau, supplied thermal energy breaks intermolecular attractions between liquid particles, increasing potential rather than kinetic energy.',
+      },
+      {
+        tier: 'Core',
+        question: 'On a cooling curve for water vapour cooling down to ice, why is the freezing plateau at 0 °C completely flat?',
+        options: [
+          'Water stops losing heat to the freezer',
+          'Forming solid bonds is exothermic, releasing thermal energy that balances cooling until all liquid freezes',
+          'Ice molecules gain kinetic energy as they freeze',
+          'Evaporation absorbs all the energy',
+        ],
+        correctIndex: 1,
+        explanation: 'Condensation and freezing are exothermic processes: energy released as intermolecular forces form keeps the temperature steady until solidification completes.',
+      },
+      {
+        tier: 'Core',
+        question: 'Under a microscope, smoke particles in air jitter continuously in random zig-zag paths (Brownian motion). What causes this?',
+        options: [
+          'Convection currents only',
+          'Fast, randomly moving invisible air molecules colliding unevenly with the larger smoke particles',
+          'Magnetic repulsion between smoke grains',
+          'Chemical reaction between smoke and nitrogen',
+        ],
+        correctIndex: 1,
+        explanation: 'Brownian motion provides direct evidence for kinetic particle theory: smaller, fast-moving air molecules bombard the visible smoke specks from random directions.',
       },
       {
         tier: 'Extended',
@@ -75,8 +107,16 @@ export const CHEMISTRY_MODULES: ScienceModule[] = [
     ],
     objectives: [
       { code: '2.2', tier: 'Core', text: 'Define proton number, mass number and isotopes with identical chemical properties.' },
+      { code: '2.3', tier: 'Extended', text: 'Calculate relative atomic mass (Ar) of an element from isotopic masses and percentage abundances.' },
       { code: '2.4', tier: 'Core', text: 'Describe ionic bonding between metals and non-metals and covalent sharing between non-metals.' },
-      { code: '2.5–2.7', tier: 'Extended', text: 'Relate properties of giant ionic lattices, diamond, graphite (delocalised e⁻ layers) and metallic bonding to structure.' },
+      { code: '2.5–2.7', tier: 'Extended', text: 'Relate properties of giant ionic lattices, diamond, silicon(IV) oxide (SiO₂), graphite and metallic lattices (malleable sliding cation layers) to structure.' },
+    ],
+    keyFacts: [
+      'Relative atomic mass Ar is a weighted average: Ar = Σ(isotope mass × % abundance) / 100 (e.g. 75% ³⁵Cl + 25% ³⁷Cl gives Ar = 35.5).',
+      'Silicon(IV) oxide (SiO₂, sand/quartz) has a giant covalent tetrahedral lattice like diamond (each Si bonded to 4 O, each O to 2 Si): very high melting point, insoluble, and electrical insulator.',
+      'Diamond (4 covalent bonds per C) is hard and non-conducting, whereas graphite (3 covalent bonds per C in flat layers) conducts along delocalised electrons and lubricates as weak interlayer forces allow sliding.',
+      'Metallic bonding is the electrostatic attraction between a lattice of positive metal cations and a sea of delocalised electrons; metals are malleable because uniform ion layers slide without breaking metallic bonding.',
+      'Ionic compounds (e.g. NaCl) conduct electricity only when molten or dissolved in water because ions become mobile.',
     ],
     controls: [
       {
@@ -111,6 +151,18 @@ export const CHEMISTRY_MODULES: ScienceModule[] = [
         explanation: 'Ionic solids have ions locked in position; melting or dissolving frees the ions to migrate and carry charge.',
       },
       {
+        tier: 'Core',
+        question: 'Why are pure metals such as copper malleable and easily hammered into sheets?',
+        options: [
+          'They contain weak intermolecular forces between molecules',
+          'Regular layers of positive metal ions can slide over each other while remaining attracted to the sea of delocalised electrons',
+          'Covalent bonds break and reform easily',
+          'Metals have no regular lattice structure',
+        ],
+        correctIndex: 1,
+        explanation: 'In a metallic lattice, sliding layers of cations stay bound together by the surrounding delocalised electron sea.',
+      },
+      {
         tier: 'Extended',
         question: 'Why can graphite conduct electricity and act as a lubricant whereas diamond cannot?',
         options: [
@@ -121,6 +173,25 @@ export const CHEMISTRY_MODULES: ScienceModule[] = [
         ],
         correctIndex: 1,
         explanation: 'Graphite’s 3-bonded layers leave delocalised electrons free to move along planes, and layers slide past each other easily.',
+      },
+      {
+        tier: 'Extended',
+        question: 'A sample of boron consists of 20% ¹⁰B and 80% ¹¹B atoms. What is its relative atomic mass (Ar)?',
+        options: ['10.2', '10.5', '10.8', '11.0'],
+        correctIndex: 2,
+        explanation: 'Weighted average Ar = (10 × 20 + 11 × 80) / 100 = (200 + 880) / 100 = 10.8.',
+      },
+      {
+        tier: 'Extended',
+        question: 'Which statement correctly describes silicon(IV) oxide (SiO₂, quartz/sand)?',
+        options: [
+          'It consists of simple SiO₂ molecules with a low melting point',
+          'It forms a tetrahedral giant covalent lattice with a very high melting point and no mobile electrons or ions',
+          'It conducts electricity strongly when solid like graphite',
+          'It is an ionic lattice soluble in water',
+        ],
+        correctIndex: 1,
+        explanation: 'SiO₂ has a continuous 3D tetrahedral covalent network similar to diamond, giving it high hardness, high melting point and zero electrical conductivity.',
       },
     ],
     worldOffset: [-6, -2],
@@ -145,7 +216,14 @@ export const CHEMISTRY_MODULES: ScienceModule[] = [
     objectives: [
       { code: '3.1–3.2', tier: 'Core', text: 'Write balanced symbol equations and calculate relative molecular/formula mass (Mr).' },
       { code: '3.3.1', tier: 'Extended', text: 'Use the mole (6.02×10²³ particles), molar gas volume 24 dm³/mol, and limiting reactants in reacting-mass problems.' },
-      { code: '3.3.6', tier: 'Extended', text: 'Calculate percentage yield, percentage purity and solution concentration (mol/dm³).' },
+      { code: '3.3.3', tier: 'Extended', text: 'Determine empirical formula from mass or percentage data and deduce molecular formula using Mr.' },
+      { code: '3.3.6–3.3.7', tier: 'Extended', text: 'Convert solution concentrations (g/dm³ ↔ mol/dm³), calculate % yield/% purity, and determine water of crystallisation (CuSO₄·5H₂O).' },
+    ],
+    keyFacts: [
+      'Empirical formula shows the simplest whole-number ratio of atoms (divide mass or % by Ar, then divide by the smallest); molecular formula = (empirical formula) × (Mr ÷ empirical mass).',
+      'Solution concentration conversion: concentration in g/dm³ = concentration in mol/dm³ × Mr (and mol/dm³ = g/dm³ ÷ Mr).',
+      'Water of crystallisation (e.g. blue CuSO₄·5H₂O → white CuSO₄ + 5H₂O): heat to constant mass, calculate moles of anhydrous salt and moles of H₂O lost, and take the simplest mole ratio.',
+      'At r.t.p., 1 mol of gas = 24 dm³; % yield = (actual yield ÷ theoretical yield) × 100 and % purity = (mass of pure substance ÷ total sample mass) × 100.',
     ],
     controls: [
       { id: 'massAzide', label: 'NaN₃ Charge Mass (Mr=65)', unit: 'g', min: 30, max: 200, step: 5, defaultValue: 40 },
@@ -166,6 +244,27 @@ export const CHEMISTRY_MODULES: ScienceModule[] = [
         options: ['24 dm³', '48 dm³', '72 dm³', '36 dm³'],
         correctIndex: 2,
         explanation: '2 mol NaN₃ yields 3 mol N₂; 3 × 24 dm³/mol = 72 dm³.',
+      },
+      {
+        tier: 'Extended',
+        question: 'A hydrocarbon has empirical formula CH₂ and relative molecular mass Mr = 56 (C = 12, H = 1). What is its molecular formula?',
+        options: ['C₂H₄', 'C₃H₆', 'C₄H₈', 'C₅H₁₀'],
+        correctIndex: 2,
+        explanation: 'The empirical formula mass of CH₂ is 12 + 2 = 14. Dividing Mr by empirical mass gives 56 / 14 = 4, so the molecular formula is C₄H₈.',
+      },
+      {
+        tier: 'Extended',
+        question: 'What is the concentration in mol/dm³ of a sodium hydroxide solution (Mr = 40) containing 8.0 g/dm³?',
+        options: ['0.05 mol/dm³', '0.20 mol/dm³', '5.0 mol/dm³', '320 mol/dm³'],
+        correctIndex: 1,
+        explanation: 'mol/dm³ = (g/dm³) ÷ Mr = 8.0 ÷ 40 = 0.20 mol/dm³.',
+      },
+      {
+        tier: 'Extended',
+        question: 'Heating 25.0 g of hydrated copper(II) sulfate (CuSO₄·xH₂O) leaves 16.0 g of anhydrous CuSO₄ (Mr = 160) and drives off 9.0 g of H₂O (Mr = 18). What is x?',
+        options: ['2', '4', '5', '7'],
+        correctIndex: 2,
+        explanation: 'Moles CuSO₄ = 16.0 / 160 = 0.10 mol; moles H₂O = 9.0 / 18 = 0.50 mol; ratio 0.50 : 0.10 = 5, giving CuSO₄·5H₂O.',
       },
     ],
     worldOffset: [0, -6],
@@ -189,8 +288,17 @@ export const CHEMISTRY_MODULES: ScienceModule[] = [
     ],
     objectives: [
       { code: '4.1.1', tier: 'Core', text: 'Identify anode (+), cathode (−) and predict products of molten and aqueous electrolysis.' },
+      { code: '4.1.4', tier: 'Extended', text: 'Apply aqueous discharge rules (concentrated halides vs dilute OH⁻ at anode; less reactive metal or H₂ at cathode).' },
+      { code: '4.1.5', tier: 'Extended', text: 'Explain Hall–Héroult aluminium extraction using molten cryolite solvent and periodic replacement of burning carbon anodes.' },
       { code: '4.1.6', tier: 'Extended', text: 'Write ionic half-equations for oxidation at anode and reduction at cathode (OIL RIG).' },
       { code: '4.2', tier: 'Core', text: 'Explain how hydrogen–oxygen fuel cells produce electricity with water as the only chemical product.' },
+    ],
+    keyFacts: [
+      'Aqueous cathode discharge: if the metal is more reactive than hydrogen (e.g. Na⁺, K⁺, Mg²⁺, Al³⁺), H₂(g) forms (2H⁺ + 2e⁻ → H₂); less reactive metals (Cu²⁺, Ag⁺) plate as metal.',
+      'Aqueous anode discharge (inert electrodes): concentrated halides (Cl⁻, Br⁻, I⁻) discharge the halogen (2Cl⁻ → Cl₂ + 2e⁻); dilute halides or oxyanions (SO₄²⁻, NO₃⁻) discharge O₂ from OH⁻ (4OH⁻ → O₂ + 2H₂O + 4e⁻).',
+      'Hall–Héroult Al extraction: purified Al₂O₃ is dissolved in molten cryolite (Na₃AlF₆) to lower the melting temperature (~950 °C) and boost conductivity.',
+      'Carbon anodes in aluminium electrolysis react with the oxygen gas formed (C + O₂ → CO₂) and burn away, requiring periodic replacement.',
+      'Hydrogen–oxygen fuel cells react 2H₂ + O₂ → 2H₂O directly to generate electrical energy with zero CO₂ or NOₓ at point of use.',
     ],
     controls: [
       {
@@ -225,6 +333,18 @@ export const CHEMISTRY_MODULES: ScienceModule[] = [
         explanation: 'Positive metal cations (Cu²⁺) migrate to the negative cathode where they are reduced to solid copper metal.',
       },
       {
+        tier: 'Core',
+        question: 'What are the products at inert carbon electrodes during electrolysis of concentrated aqueous sodium chloride (brine) vs very dilute NaCl(aq)?',
+        options: [
+          'Sodium metal at the cathode in both',
+          'H₂ at cathode and Cl₂ at anode for concentrated brine; H₂ at cathode and O₂ at anode for dilute NaCl(aq)',
+          'O₂ at cathode and H₂ at anode in both',
+          'Cl₂ at cathode and Na at anode',
+        ],
+        correctIndex: 1,
+        explanation: 'Na⁺ is more reactive than H⁺ so H₂ discharges at the cathode; concentrated Cl⁻ discharges as Cl₂, whereas in dilute solution OH⁻ discharges as O₂.',
+      },
+      {
         tier: 'Extended',
         question: 'Which ionic half-equation correctly describes copper reduction at the cathode?',
         options: [
@@ -235,6 +355,18 @@ export const CHEMISTRY_MODULES: ScienceModule[] = [
         ],
         correctIndex: 1,
         explanation: 'Reduction Is Gain of electrons (OIL RIG): Cu²⁺ gains 2 electrons to form neutral Cu atoms.',
+      },
+      {
+        tier: 'Extended',
+        question: 'In the Hall–Héroult extraction of aluminium from Al₂O₃, why is cryolite added and why must the carbon anodes be replaced regularly?',
+        options: [
+          'Cryolite oxidises Al; anodes dissolve in water',
+          'Cryolite lowers the operating melting point; hot carbon anodes burn away in the O₂ produced to form CO₂',
+          'Cryolite acts as the cathode; anodes melt below 500 °C',
+          'Cryolite removes iron; anodes gain aluminium deposits',
+        ],
+        correctIndex: 1,
+        explanation: 'Molten cryolite dissolves Al₂O₃ at ~950 °C instead of >2000 °C, and oxygen discharged at the anode reacts with hot carbon to form CO₂.',
       },
     ],
     worldOffset: [-5, 4],
@@ -258,8 +390,15 @@ export const CHEMISTRY_MODULES: ScienceModule[] = [
     ],
     objectives: [
       { code: '5.1.1', tier: 'Core', text: 'Distinguish exothermic (heat released, ΔH < 0) and endothermic (heat absorbed, ΔH > 0) reactions.' },
-      { code: '5.1.3', tier: 'Extended', text: 'Draw and interpret reaction pathway diagrams showing Ea and ΔH.' },
-      { code: '5.1.5', tier: 'Extended', text: 'Calculate enthalpy change ΔH from bond energies (broken − formed).' },
+      { code: '5.1.3', tier: 'Extended', text: 'Draw and interpret complete enthalpy profile (reaction pathway) diagrams showing reactants, products, Ea and ΔH.' },
+      { code: '5.1.4', tier: 'Core', text: 'Define activation energy (Ea) as the minimum energy colliding particles need to react and show how a catalyst lowers Ea.' },
+      { code: '5.1.5', tier: 'Extended', text: 'Calculate enthalpy change ΔH from bond energies using ΔH = Σ(bonds broken) − Σ(bonds formed).' },
+    ],
+    keyFacts: [
+      'Exothermic enthalpy profile: products are lower in energy than reactants, so the vertical ΔH arrow points downward (ΔH < 0) and surroundings warm up.',
+      'Endothermic enthalpy profile: products are higher in energy than reactants, so the vertical ΔH arrow points upward (ΔH > 0) and surroundings cool down.',
+      'Activation energy (Ea) is always drawn as an upward arrow from the reactants energy level to the transition-state peak; a catalyst lowers this peak (smaller Ea) without altering ΔH.',
+      'Bond breaking is endothermic (+ energy absorbed) and bond making is exothermic (− energy released): ΔH = Σ(bonds broken) − Σ(bonds formed).',
     ],
     controls: [
       { id: 'bondsBroken', label: 'Σ Bonds Broken (In)', unit: 'kJ/mol', min: 200, max: 600, step: 10, defaultValue: 480 },
@@ -281,11 +420,35 @@ export const CHEMISTRY_MODULES: ScienceModule[] = [
         explanation: 'Endothermic reactions absorb thermal energy from the solution/surroundings, causing measured temperature to drop.',
       },
       {
+        tier: 'Core',
+        question: 'On a reaction pathway enthalpy profile diagram, what does the upward arrow from the reactants line to the highest peak represent?',
+        options: [
+          'Enthalpy change ΔH',
+          'Activation energy Ea, the minimum energy colliding particles need to react',
+          'Total bond energy formed',
+          'Latent heat of vaporisation',
+        ],
+        correctIndex: 1,
+        explanation: 'Ea is measured from the reactants level up to the peak of the energy barrier; ΔH is measured between reactants and products.',
+      },
+      {
         tier: 'Extended',
         question: 'If Σ(bonds broken) = 436 kJ/mol and Σ(bonds formed) = 496 kJ/mol, what is ΔH?',
         options: ['+60 kJ/mol (endothermic)', '−60 kJ/mol (exothermic)', '+932 kJ/mol', '−932 kJ/mol'],
         correctIndex: 1,
         explanation: 'ΔH = 436 − 496 = −60 kJ/mol; more energy is released forming new bonds than required to break old ones.',
+      },
+      {
+        tier: 'Extended',
+        question: 'How does adding a catalyst alter an exothermic enthalpy profile diagram?',
+        options: [
+          'It raises the products level and makes ΔH positive',
+          'It lowers the peak height (smaller Ea) via an alternative pathway while keeping reactant and product levels—and ΔH—unchanged',
+          'It lowers the products energy level to make ΔH more negative',
+          'It increases Ea so fewer collisions succeed',
+        ],
+        correctIndex: 1,
+        explanation: 'A catalyst provides an alternative route with lower activation energy Ea, leaving overall enthalpy change ΔH unchanged.',
       },
     ],
     worldOffset: [5, 3],
@@ -309,8 +472,15 @@ export const CHEMISTRY_MODULES: ScienceModule[] = [
     ],
     objectives: [
       { code: '6.2', tier: 'Core', text: 'Explain how concentration, pressure, surface area, temperature and catalysts alter reaction rate via collision theory.' },
-      { code: '6.3', tier: 'Extended', text: 'Apply Le Chatelier’s principle to reversible reactions (Haber process & Contact process compromise conditions).' },
-      { code: '6.4', tier: 'Extended', text: 'Identify oxidation and reduction via oxygen transfer, electron loss/gain and oxidation number changes.' },
+      { code: '6.3.1', tier: 'Core', text: 'Describe reversible reactions via hydrated/anhydrous CuSO₄ and CoCl₂ colour tests and photochemical reactions (silver halides, photosynthesis).' },
+      { code: '6.3.3', tier: 'Extended', text: 'Apply Le Chatelier’s principle to the Haber process and the Contact Process (2SO₂ + O₂ ⇌ 2SO₃, V₂O₅, 450 °C, 2 atm).' },
+      { code: '6.4', tier: 'Extended', text: 'Identify redox via oxygen, electrons and oxidation numbers, and use acidified KMnO₄(aq) and KI(aq) redox tests.' },
+    ],
+    keyFacts: [
+      'Contact Process: 2SO₂(g) + O₂(g) ⇌ 2SO₃(g) (ΔH < 0) uses a vanadium(V) oxide (V₂O₅) catalyst at 450 °C and 2 atm (200 kPa); SO₃ is absorbed into conc. H₂SO₄ then diluted safely.',
+      'Reversible hydration tests: white anhydrous CuSO₄ + 5H₂O ⇌ blue CuSO₄·5H₂O; blue anhydrous CoCl₂ + 6H₂O ⇌ pink CoCl₂·6H₂O (heating drives the endothermic reverse shift).',
+      'Photochemical reactions use light energy to drive chemical change: photosynthesis (6CO₂ + 6H₂O → C₆H₁₂O₆ + 6O₂ in chlorophyll) and silver halide reduction in photographic film (2AgBr → 2Ag + Br₂).',
+      'Redox reagent tests: acidified KMnO₄(aq) (oxidising agent) turns purple → colourless when reduced; aqueous KI (reducing agent) turns colourless → brown I₂ when oxidised.',
     ],
     controls: [
       { id: 'tempC', label: 'Reactor Temperature', unit: '°C', min: 200, max: 650, step: 25, defaultValue: 625 },
@@ -332,6 +502,18 @@ export const CHEMISTRY_MODULES: ScienceModule[] = [
         explanation: 'Larger exposed surface area increases the frequency of collisions between acid particles and CaCO₃.',
       },
       {
+        tier: 'Core',
+        question: 'What reversible colour change occurs when pink hydrated cobalt(II) chloride crystals are heated gently?',
+        options: [
+          'Pink to white',
+          'Pink to blue as water of crystallisation is lost to form anhydrous CoCl₂',
+          'Blue to green',
+          'White to blue',
+        ],
+        correctIndex: 1,
+        explanation: 'Heating drives off water reversibly: pink CoCl₂·6H₂O → blue anhydrous CoCl₂ + 6H₂O; adding water restores the pink colour.',
+      },
+      {
         tier: 'Extended',
         question: 'In N₂ + 3H₂ ⇌ 2NH₃ (exothermic forward), why is 450 °C used instead of 150 °C?',
         options: [
@@ -342,6 +524,18 @@ export const CHEMISTRY_MODULES: ScienceModule[] = [
         ],
         correctIndex: 1,
         explanation: '450 °C is a compromise: fast enough kinetic collision rate with Fe catalyst while still keeping reasonable equilibrium yield.',
+      },
+      {
+        tier: 'Extended',
+        question: 'Which conditions are used in the Contact Process for 2SO₂(g) + O₂(g) ⇌ 2SO₃(g), and which redox test turns colourless → brown?',
+        options: [
+          'Fe catalyst, 200 atm, 450 °C; acidified KMnO₄',
+          'V₂O₅ catalyst, 2 atm, 450 °C; aqueous potassium iodide (KI) oxidised to brown I₂',
+          'Nickel catalyst, 150 °C, 60 atm; bromine water',
+          'Platinum catalyst, 800 °C, 1 atm; limewater',
+        ],
+        correctIndex: 1,
+        explanation: 'The Contact Process uses V₂O₅ at 450 °C and 2 atm; KI(aq) turns colourless → brown I₂ with an oxidising agent, whereas acidified KMnO₄ turns purple → colourless with a reducing agent.',
       },
     ],
     worldOffset: [-4, 6],
@@ -366,7 +560,14 @@ export const CHEMISTRY_MODULES: ScienceModule[] = [
     objectives: [
       { code: '7.1', tier: 'Core', text: 'Define acids as proton (H⁺) donors and bases as proton acceptors; classify pH via universal indicator.' },
       { code: '7.2', tier: 'Core', text: 'Classify acidic, basic and amphoteric oxides (Al₂O₃, ZnO).' },
-      { code: '7.3', tier: 'Extended', text: 'Describe preparation of soluble salts via titration and insoluble salts via precipitation.' },
+      { code: '7.3.1', tier: 'Core', text: 'Prepare soluble salts from excess insoluble metal, base or carbonate + dilute acid, followed by filtration and crystallisation.' },
+      { code: '7.3.2', tier: 'Extended', text: 'Prepare soluble Na⁺/K⁺/NH₄⁺ salts by titration and insoluble salts (e.g. BaSO₄, AgCl) by ionic precipitation.' },
+    ],
+    keyFacts: [
+      'Salt method 1 (excess insoluble reactant + acid, e.g. CuSO₄ from CuO + H₂SO₄): warm acid, add excess insoluble oxide/carbonate/metal until no more reacts, filter off excess solid, evaporate to crystallisation point, cool, filter and dry.',
+      'Salt method 2 (titration for soluble Na⁺, K⁺, NH₄⁺ salts): titrate soluble alkali/carbonate with acid using indicator to find exact end-point volume, repeat without indicator, then evaporate and crystallise.',
+      'Salt method 3 (ionic precipitation for insoluble salts like BaSO₄ or AgCl): mix two aqueous salt solutions (e.g. Ba(NO₃)₂ + Na₂SO₄ → BaSO₄(s) + 2NaNO₃), filter off precipitate, wash with distilled water and dry.',
+      'Solubility rules: all Na⁺, K⁺, NH₄⁺ and NO₃⁻ salts are soluble; AgCl and PbCl₂ are insoluble chlorides; BaSO₄, CaSO₄ and PbSO₄ are insoluble sulfates.',
     ],
     controls: [
       { id: 'naohVol', label: 'Burette NaOH Added', unit: 'cm³', min: 0, max: 50, step: 0.5, defaultValue: 5.0 },
@@ -387,11 +588,35 @@ export const CHEMISTRY_MODULES: ScienceModule[] = [
         explanation: 'Hydrogen ions from the acid combine with hydroxide ions from the alkali to form neutral water.',
       },
       {
+        tier: 'Core',
+        question: 'Which procedure makes pure dry crystals of copper(II) sulfate from dilute sulfuric acid and insoluble copper(II) oxide?',
+        options: [
+          'Titrate CuO with H₂SO₄ using phenolphthalein',
+          'Add excess CuO to warm H₂SO₄(aq), filter out unreacted CuO, evaporate filtrate to crystallisation point, cool and dry',
+          'Mix aqueous BaCl₂ and CuSO₄ and collect the precipitate',
+          'Boil CuO directly with solid sulfur',
+        ],
+        correctIndex: 1,
+        explanation: 'Because CuO is insoluble, excess solid ensures all acid reacts and is cleanly removed by filtration before crystallising CuSO₄·5H₂O.',
+      },
+      {
         tier: 'Extended',
         question: 'Which oxide reacts with BOTH hydrochloric acid and aqueous sodium hydroxide?',
         options: ['Carbon dioxide (CO₂)', 'Calcium oxide (CaO)', 'Aluminium oxide (Al₂O₃)', 'Sulfur dioxide (SO₂)'],
         correctIndex: 2,
         explanation: 'Al₂O₃ (and ZnO) are amphoteric oxides, behaving as both a base with acids and an acid with alkalis.',
+      },
+      {
+        tier: 'Extended',
+        question: 'Which pair of aqueous solutions prepares pure insoluble barium sulfate (BaSO₄) by ionic precipitation?',
+        options: [
+          'BaCO₃(s) + H₂SO₄(aq)',
+          'Ba(NO₃)₂(aq) + Na₂SO₄(aq), followed by filtration, washing with distilled water and drying',
+          'BaCl₂(s) + H₂O(l)',
+          'NaNO₃(aq) + K₂SO₄(aq)',
+        ],
+        correctIndex: 1,
+        explanation: 'Mixing two soluble solutions containing Ba²⁺(aq) and SO₄²⁻(aq) precipitates insoluble BaSO₄(s), which is filtered, washed and dried.',
       },
     ],
     worldOffset: [-5, 5],
@@ -415,8 +640,15 @@ export const CHEMISTRY_MODULES: ScienceModule[] = [
     ],
     objectives: [
       { code: '8.1', tier: 'Core', text: 'Relate group number to outer-shell electrons and period number to electron shells.' },
-      { code: '8.2–8.3', tier: 'Core', text: 'Describe trends down Group I (alkali metals) and Group VII (halogens, displacement reactions).' },
-      { code: '8.4–8.5', tier: 'Extended', text: 'Explain transition element properties (coloured compounds, variable oxidation states, catalysts) and Group VIII inertness.' },
+      { code: '8.2', tier: 'Core', text: 'Describe physical and chemical trends down Group I alkali metals (Li, Na, K) reacting with water.' },
+      { code: '8.3', tier: 'Core', text: 'Describe physical trends and halogen displacement reactions down Group VII (Cl₂, Br₂, I₂).' },
+      { code: '8.4–8.5', tier: 'Extended', text: 'Explain Group VIII noble gas inertness and transition metal properties (coloured compounds, variable oxidation states, catalysts).' },
+    ],
+    keyFacts: [
+      'Group I alkali metals (Li, Na, K) are soft with low density (float on water); down the group melting point decreases and reactivity increases because the outer electron is further from the nucleus and more shielded.',
+      'Group VII halogens (Cl₂ pale green gas, Br₂ red-brown liquid, I₂ grey-black solid): down the group boiling point and colour intensity increase while reactivity decreases; a more reactive halogen displaces a less reactive halide.',
+      'Group VIII / 0 noble gases (He, Ne, Ar) are monatomic and unreactive due to full outer electron shells (2 for He, 8 for Ne/Ar), ideal for balloons, neon lighting and inert welding atmospheres.',
+      'Transition elements (e.g. Fe, Cu, V, Mn) have high densities and high melting points, form coloured ions/compounds (e.g. Cu²⁺ blue, Fe²⁺ pale green, Fe³⁺ brown/yellow), show variable oxidation states, and act as catalysts (Fe, V₂O₅).',
     ],
     controls: [
       {
@@ -463,6 +695,18 @@ export const CHEMISTRY_MODULES: ScienceModule[] = [
         explanation: 'Down Group I, atomic radius and inner-shell shielding increase, weakening nuclear attraction on the single outer electron.',
       },
       {
+        tier: 'Core',
+        question: 'Why is argon (Group VIII) used inside filament lamps and as a shield gas during welding?',
+        options: [
+          'Argon conducts electricity like a metal',
+          'Argon atoms have a full outer electron shell, making them chemically inert so hot metal cannot oxidise',
+          'Argon reacts with oxygen to cool the metal',
+          'Argon is the lightest gas in the Periodic Table',
+        ],
+        correctIndex: 1,
+        explanation: 'Full outer shells give Group VIII noble gases high stability and chemical unreactivity.',
+      },
+      {
         tier: 'Extended',
         question: 'Why does reactivity DECREASE down Group VII (Cl₂ → Br₂ → I₂)?',
         options: [
@@ -473,6 +717,18 @@ export const CHEMISTRY_MODULES: ScienceModule[] = [
         ],
         correctIndex: 0,
         explanation: 'Halogens react by gaining 1 electron; increased distance and shielding down the group weaken attraction for that electron.',
+      },
+      {
+        tier: 'Extended',
+        question: 'Which set of properties distinguishes transition metals (e.g. Fe, Cu, V) from Group I metals?',
+        options: [
+          'Low melting point, colourless compounds, single +1 ion only',
+          'High density/melting point, coloured compounds, variable oxidation states, and catalytic activity',
+          'Soft texture, floats on water, explodes with cold water',
+          'Monatomic gas state at room temperature',
+        ],
+        correctIndex: 1,
+        explanation: 'Transition elements typically form coloured compounds, exhibit multiple oxidation states (such as Fe²⁺/Fe³⁺), and act as industrial catalysts.',
       },
     ],
     worldOffset: [5, -4],
@@ -496,8 +752,15 @@ export const CHEMISTRY_MODULES: ScienceModule[] = [
     ],
     objectives: [
       { code: '9.1–9.3', tier: 'Core', text: 'Relate metallic properties and alloys (distorted layers resist sliding) to everyday uses.' },
-      { code: '9.4', tier: 'Extended', text: 'Use the reactivity series (K, Na, Ca, Mg, Al, C, Zn, Fe, H, Cu, Ag, Au) to predict displacement and extraction methods.' },
-      { code: '9.5–9.6', tier: 'Extended', text: 'Explain rust prevention (barrier, galvanising, sacrificial protection) and Blast Furnace / Hall-Héroult extraction.' },
+      { code: '9.4', tier: 'Extended', text: 'Use the reactivity series (K, Na, Ca, Mg, Al, C, Zn, Fe, H, Cu, Ag, Au) to predict displacement reactions and extraction methods.' },
+      { code: '9.5', tier: 'Core', text: 'State the conditions for iron rusting (water + oxygen) and compare barrier, galvanising and sacrificial protection.' },
+      { code: '9.6', tier: 'Extended', text: 'Write the Blast Furnace reactions (coke combustion, CO formation, Fe₂O₃ reduction, CaCO₃ slag formation) and explain Hall–Héroult extraction.' },
+    ],
+    keyFacts: [
+      'Reactivity series: K > Na > Ca > Mg > Al > [C] > Zn > Fe > [H] > Cu > Ag > Au; metals above carbon require electrolysis, while Zn/Fe/Cu can be reduced by carbon/CO.',
+      'Blast Furnace reactions: C + O₂ → CO₂; CO₂ + C → 2CO; Fe₂O₃ + 3CO → 2Fe + 3CO₂; limestone decomposes (CaCO₃ → CaO + CO₂) and basic CaO neutralises acidic SiO₂ sand to molten slag (CaO + SiO₂ → CaSiO₃).',
+      'Rusting of iron requires BOTH oxygen and water to form hydrated iron(III) oxide (salt and acid accelerate corrosion).',
+      'Rust prevention: barrier methods (paint, grease, plastic) block O₂/H₂O; galvanising coats iron in zinc (barrier + sacrificial protection); sacrificial protection attaches a more reactive metal (Mg or Zn) that oxidises preferentially (Zn → Zn²⁺ + 2e⁻).',
     ],
     controls: [
       {
@@ -531,6 +794,18 @@ export const CHEMISTRY_MODULES: ScienceModule[] = [
         explanation: 'Disrupting the uniform atomic planes prevents layers of positive ions from sliding over each other under force.',
       },
       {
+        tier: 'Core',
+        question: 'In the Blast Furnace extraction of iron from hematite (Fe₂O₃), what is the role of limestone (CaCO₃)?',
+        options: [
+          'It acts as a fuel that melts the iron',
+          'It thermally decomposes to CaO, which reacts with acidic SiO₂ impurities to form molten slag (CaSiO₃)',
+          'It oxidises iron into rust',
+          'It supplies hydrogen gas to reduce Fe₂O₃',
+        ],
+        correctIndex: 1,
+        explanation: 'CaCO₃ → CaO + CO₂, then CaO + SiO₂ → CaSiO₃ (slag floats on molten iron and is tapped off).',
+      },
+      {
         tier: 'Extended',
         question: 'Why is aluminium extracted by electrolysis of molten Al₂O₃ in cryolite rather than reduction with carbon?',
         options: [
@@ -541,6 +816,18 @@ export const CHEMISTRY_MODULES: ScienceModule[] = [
         ],
         correctIndex: 0,
         explanation: 'Metals above carbon in the reactivity series require electrolysis; cryolite lowers the melting point of Al₂O₃ to save energy.',
+      },
+      {
+        tier: 'Extended',
+        question: 'Why does a scratched galvanised (zinc-coated) steel hull still resist rusting at the exposed iron scratch?',
+        options: [
+          'Zinc turns iron into stainless steel',
+          'Zinc is more reactive than iron, so zinc oxidises sacrificially (Zn → Zn²⁺ + 2e⁻) and protects the iron even when scratched',
+          'Zinc absorbs all water from seawater',
+          'Copper impurities in zinc seal the scratch',
+        ],
+        correctIndex: 1,
+        explanation: 'Galvanising combines a physical barrier with sacrificial protection: more reactive Zn loses electrons more readily than Fe.',
       },
     ],
     worldOffset: [4, 5],
@@ -563,9 +850,17 @@ export const CHEMISTRY_MODULES: ScienceModule[] = [
       'Air composition: 78% N₂, 21% O₂, ~0.9% Ar, ~0.04% CO₂',
     ],
     objectives: [
-      { code: '10.1', tier: 'Core', text: 'Describe chemical tests for water (anhydrous CuSO₄ / CoCl₂) and stages of water treatment (sedimentation, filtration, carbon, chlorination).' },
-      { code: '10.2', tier: 'Core', text: 'Identify NPK fertilisers and air pollutants (CO, SO₂, NOₓ, particulates) with their mitigation.' },
-      { code: '10.3', tier: 'Extended', text: 'Explain how greenhouse gases (CO₂, CH₄) absorb and re-emit thermal energy radiated from Earth’s surface.' },
+      { code: '10.1', tier: 'Core', text: 'Describe chemical/physical tests for water (anhydrous CuSO₄, CoCl₂, mp/bp) and stages of municipal water treatment.' },
+      { code: '10.1.3', tier: 'Core', text: 'Explain the role of NPK fertilisers (nitrogen, phosphorus, potassium) in plant growth and the risk of eutrophication.' },
+      { code: '10.2', tier: 'Extended', text: 'Explain air pollutant mitigation via catalytic converters (removing CO and NOₓ) and flue-gas desulfurisation (removing SO₂).' },
+      { code: '10.3', tier: 'Extended', text: 'Explain how greenhouse gases (CO₂, CH₄) absorb and re-emit outgoing infrared thermal energy from Earth’s surface.' },
+    ],
+    keyFacts: [
+      'Water tests: anhydrous CuSO₄ turns white → blue; anhydrous CoCl₂ turns blue → pink; pure water melts at 0 °C and boils at 100 °C.',
+      'Municipal water treatment: sedimentation and filtration remove insoluble particles, activated carbon adsorbs dissolved tastes and odours, and chlorination kills pathogenic microbes.',
+      'NPK fertilisers supply N (ammonium/nitrate salts for proteins & leaf growth), P (phosphates for root development) and K (potassium salts for flowers/fruit).',
+      'Catalytic converters (Pt/Rh honeycomb) remove toxic CO and NOₓ: 2CO + 2NO → 2CO₂ + N₂; flue-gas desulfurisation sprays CaO or CaCO₃ slurry to neutralise acidic SO₂ (CaO + SO₂ → CaSO₃).',
+      'Greenhouse effect: CO₂ and CH₄ transmit short-wavelength solar radiation in, then absorb long-wavelength infrared (IR) radiation emitted by Earth and re-emit thermal energy in all directions.',
     ],
     controls: [
       { id: 'carbonFilter', label: 'Activated Carbon & Sand Bed', unit: '%', min: 0, max: 100, step: 10, defaultValue: 20 },
@@ -580,6 +875,42 @@ export const CHEMISTRY_MODULES: ScienceModule[] = [
         options: ['Blue to pink', 'White to blue', 'Green to black', 'Yellow to orange'],
         correctIndex: 1,
         explanation: 'Anhydrous CuSO₄ is white and turns bright blue upon hydration; dry CoCl₂ turns from blue to pink.',
+      },
+      {
+        tier: 'Core',
+        question: 'In municipal water treatment, what are the roles of activated carbon and chlorination respectively?',
+        options: [
+          'Carbon kills bacteria; chlorine precipitates sand',
+          'Carbon adsorbs dissolved tastes and odours; chlorine disinfects by killing microbes',
+          'Carbon adds NPK nutrients; chlorine softens hard water',
+          'Both only remove large twigs',
+        ],
+        correctIndex: 1,
+        explanation: 'Sedimentation/filtration removes solids, activated carbon removes tastes/odours, and chlorine kills harmful microorganisms.',
+      },
+      {
+        tier: 'Core',
+        question: 'How do power stations reduce sulfur dioxide (SO₂) emissions using flue-gas desulfurisation?',
+        options: [
+          'By cooling exhaust gases with liquid nitrogen',
+          'By reacting acidic SO₂ with basic calcium oxide (CaO) or calcium carbonate (CaCO₃) slurry',
+          'By burning extra methane in the chimney',
+          'By passing exhaust through activated carbon only',
+        ],
+        correctIndex: 1,
+        explanation: 'Basic CaO/CaCO₃ neutralises acidic SO₂ gas to form solid calcium sulfite/sulfate, preventing acid rain.',
+      },
+      {
+        tier: 'Extended',
+        question: 'Which balanced equation shows how a car catalytic converter removes carbon monoxide and nitrogen monoxide?',
+        options: [
+          '2CO + O₂ → 2CO₂',
+          '2CO + 2NO → 2CO₂ + N₂',
+          'CO₂ + NO → CO + NO₂',
+          'N₂ + O₂ → 2NO',
+        ],
+        correctIndex: 1,
+        explanation: 'Inside a catalytic converter, CO is oxidised to CO₂ while NO is reduced to harmless N₂ gas.',
       },
       {
         tier: 'Extended',
@@ -615,8 +946,15 @@ export const CHEMISTRY_MODULES: ScienceModule[] = [
     ],
     objectives: [
       { code: '11.1–11.3', tier: 'Core', text: 'Describe fractional distillation of petroleum by boiling point and homologous series (alkanes, alkenes, alcohols, carboxylic acids).' },
-      { code: '11.4–11.6', tier: 'Extended', text: 'Distinguish saturated alkanes from unsaturated alkenes via aqueous bromine, and write cracking + esterification equations.' },
-      { code: '11.8', tier: 'Extended', text: 'Distinguish addition polymerisation (poly(ethene)) from condensation polymerisation (nylon/PET, proteins).' },
+      { code: '11.4', tier: 'Extended', text: 'Explain alkane photochemical substitution with Cl₂ (UV light), alkene hydrogenation (Ni, 150 °C) and steam hydration (H₃PO₄, 300 °C, 60 atm).' },
+      { code: '11.5–11.7', tier: 'Extended', text: 'Compare ethanol manufacture (fermentation vs catalytic hydration) and write esterification equations (carboxylic acid + alcohol → ester + water).' },
+      { code: '11.8', tier: 'Extended', text: 'Distinguish addition polymerisation (poly(ethene)) from condensation polymerisation (nylon polyamide & PET polyester).' },
+    ],
+    keyFacts: [
+      'Alkanes undergo substitution with Cl₂ in UV light (e.g. CH₄ + Cl₂ → CH₃Cl + HCl); unsaturated alkenes undergo addition with Br₂(aq) (orange → colourless), H₂ (Ni catalyst, 150 °C → alkane), and steam (H₃PO₄ catalyst, 300 °C, 60 atm → alcohol).',
+      'Ethanol manufacture: yeast fermentation of glucose (C₆H₁₂O₆ → 2C₂H₅OH + 2CO₂, 30–35 °C, anaerobic, renewable batch, impure) vs catalytic hydration of ethene (C₂H₄ + H₂O → C₂H₅OH, continuous, pure, non-renewable crude oil).',
+      'Esterification: carboxylic acid + alcohol ⇌ ester + water (acid catalyst, e.g. ethanoic acid + ethanol ⇌ ethyl ethanoate + water, forming the −COO− ester linkage).',
+      'Addition polymers (poly(ethene)) join C=C monomers with 100% atom economy and no by-product; condensation polymers (nylon polyamide −CONH− and PET polyester −COO−) link monomers while eliminating H₂O.',
     ],
     controls: [
       { id: 'trayHeight', label: 'Column Draw-Off Height', unit: 'level', min: 1, max: 6, step: 1, defaultValue: 1 },
@@ -648,6 +986,42 @@ export const CHEMISTRY_MODULES: ScienceModule[] = [
         correctIndex: 1,
         explanation: 'Unsaturated alkenes undergo addition reactions with Br₂(aq), decolourising it from orange-brown to colourless.',
       },
+      {
+        tier: 'Extended',
+        question: 'Which conditions are used industrially for alkene hydrogenation and alkene steam hydration respectively?',
+        options: [
+          'UV light for both',
+          'Hydrogenation: Ni catalyst at 150 °C; Hydration: H₃PO₄ catalyst at 300 °C and 60 atm',
+          'Fe catalyst at 450 °C for hydrogenation; V₂O₅ at 2 atm for hydration',
+          'Yeast at 35 °C for both',
+        ],
+        correctIndex: 1,
+        explanation: 'Alkenes add H₂ over a nickel catalyst at 150 °C to form alkanes, and add steam over H₃PO₄ at 300 °C and 60 atm to form alcohols.',
+      },
+      {
+        tier: 'Extended',
+        question: 'How does condensation polymerisation (nylon polyamide / PET polyester) differ from addition polymerisation (poly(ethene))?',
+        options: [
+          'Addition polymerisation loses H₂O per bond',
+          'Condensation polymerisation joins monomers with two functional groups and eliminates a small molecule such as H₂O per link formed',
+          'Nylon and PET are made from a single C=C alkene monomer',
+          'Poly(ethene) forms amide −CONH− linkages',
+        ],
+        correctIndex: 1,
+        explanation: 'Addition polymers form from C=C monomers with no by-product; nylon (−CONH−) and PET (−COO−) are condensation polymers that eliminate H₂O.',
+      },
+      {
+        tier: 'Extended',
+        question: 'Which products form when ethanoic acid reacts with ethanol in the presence of an acid catalyst?',
+        options: [
+          'Ethene and carbon dioxide',
+          'Ethyl ethanoate (an ester) and water',
+          'Methane and sodium ethanoate',
+          'Poly(ethene) and hydrogen',
+        ],
+        correctIndex: 1,
+        explanation: 'Esterification reacts a carboxylic acid with an alcohol reversibly to form an ester (ethyl ethanoate) plus water.',
+      },
     ],
     worldOffset: [5, 0],
   },
@@ -666,12 +1040,19 @@ export const CHEMISTRY_MODULES: ScienceModule[] = [
       'Advance the chromatography solvent front without overflowing the paper, calculate Rf = d_spot / d_solvent, and run the Bunsen flame test to identify the suspect cation.',
     keyEquations: [
       'R_f = distance travelled by spot / distance travelled by solvent front',
-      'Flame tests: Li⁺ red, Na⁺ yellow, K⁺ lilac, Cu²⁺ blue-green',
+      'Flame tests: Li⁺ red, Na⁺ yellow, K⁺ lilac, Ca²⁺ orange-red, Ba²⁺ light green, Cu²⁺ blue-green',
     ],
     objectives: [
       { code: '12.1–12.3', tier: 'Core', text: 'Select appropriate apparatus (pipette, burette, balance) and interpret paper chromatograms using Rf values.' },
       { code: '12.4', tier: 'Core', text: 'Perform separation techniques: filtration, crystallisation, simple & fractional distillation.' },
-      { code: '12.5', tier: 'Extended', text: 'Identify aqueous cations (NaOH/NH₃ precipitates & flame colours), anions (CO₃²⁻, Cl⁻, SO₄²⁻, NO₃⁻) and gases (H₂, O₂, CO₂, Cl₂, NH₃).' },
+      { code: '12.5.1', tier: 'Extended', text: 'Identify cations (Cu²⁺, Fe²⁺, Fe³⁺, Zn²⁺, Al³⁺, Ca²⁺, NH₄⁺, Cr³⁺) using NaOH(aq) & NH₃(aq) and 6 flame tests (Li⁺, Na⁺, K⁺, Ca²⁺, Ba²⁺, Cu²⁺).' },
+      { code: '12.5.2', tier: 'Extended', text: 'Identify anions (CO₃²⁻, Cl⁻, Br⁻, I⁻, NO₃⁻, SO₄²⁻, SO₃²⁻) and gases (H₂, O₂, CO₂, NH₃, Cl₂, SO₂).' },
+    ],
+    keyFacts: [
+      'Cations with NaOH(aq) & NH₃(aq): Cu²⁺ light blue ppt (deep blue solution in excess NH₃); Fe²⁺ green ppt; Fe³⁺ red-brown ppt; Cr³⁺ grey-green ppt (soluble in excess NaOH); Ca²⁺ white ppt in NaOH only; Al³⁺ & Zn²⁺ white ppt soluble in excess NaOH, while only Zn²⁺ dissolves in excess NH₃; NH₄⁺ + warm NaOH → NH₃(g).',
+      'Anions: CO₃²⁻ + acid → CO₂ (limewater milky); SO₃²⁻ + acid → SO₂ (purple KMnO₄ → colourless); SO₄²⁻ + HNO₃ + Ba(NO₃)₂ → white ppt; Cl⁻/Br⁻/I⁻ + HNO₃ + AgNO₃ → white/cream/yellow ppt; NO₃⁻ + NaOH + Al foil + warm → NH₃(g).',
+      'Gas tests: H₂ squeaky pop (lit splint); O₂ relights glowing splint; CO₂ turns limewater milky; NH₃ turns damp red litmus blue; Cl₂ bleaches damp litmus white; SO₂ decolourises acidified purple KMnO₄.',
+      'Six flame tests: Li⁺ red, Na⁺ yellow, K⁺ lilac, Ca²⁺ orange-red, Ba²⁺ light green, Cu²⁺ blue-green.',
     ],
     controls: [
       { id: 'solventFront', label: 'Solvent Front Travel', unit: 'cm', min: 2.0, max: 10.0, step: 0.5, defaultValue: 2.5 },
@@ -711,6 +1092,25 @@ export const CHEMISTRY_MODULES: ScienceModule[] = [
         ],
         correctIndex: 0,
         explanation: 'Dilute nitric acid removes interfering carbonate ions; silver nitrate then forms a white AgCl precipitate with Cl⁻.',
+      },
+      {
+        tier: 'Extended',
+        question: 'An aqueous solution gives a white precipitate with NaOH(aq) that dissolves in excess NaOH(aq), AND a white precipitate with NH₃(aq) that dissolves in excess NH₃(aq). Which cation is present?',
+        options: ['Al³⁺', 'Ca²⁺', 'Zn²⁺', 'Cr³⁺'],
+        correctIndex: 2,
+        explanation: 'Both Al³⁺ and Zn²⁺ white precipitates dissolve in excess NaOH(aq), but only Zn²⁺ dissolves in excess NH₃(aq) (Ca²⁺ gives no ppt with NH₃; Cr³⁺ gives a grey-green ppt).',
+      },
+      {
+        tier: 'Extended',
+        question: 'Which pair correctly matches a gas/anion test and a flame test colour?',
+        options: [
+          'Cl₂ turns limewater milky; Ba²⁺ gives a lilac flame',
+          'SO₃²⁻ + acid releases SO₂ which turns acidified KMnO₄ purple → colourless; Ca²⁺ gives an orange-red flame and Ba²⁺ gives a light green flame',
+          'NO₃⁻ + acid releases H₂; K⁺ gives a yellow flame',
+          'O₂ bleaches damp litmus white; Li⁺ gives a blue-green flame',
+        ],
+        correctIndex: 1,
+        explanation: 'SO₂ from sulfites reduces purple KMnO₄ to colourless, Ca²⁺ burns orange-red, and Ba²⁺ burns light green (Li⁺ red, Na⁺ yellow, K⁺ lilac, Cu²⁺ blue-green).',
       },
     ],
     worldOffset: [0, -6],

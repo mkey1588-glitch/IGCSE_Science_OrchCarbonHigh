@@ -52,6 +52,7 @@ export interface ScienceModule {
   everydayScenario: string;
   questBrief: string;
   keyEquations: string[];
+  keyFacts?: string[];
   objectives: LearningObjective[];
   controls: LabControl[];
   missionGoalDescription: string;

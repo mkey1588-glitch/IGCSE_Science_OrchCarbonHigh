@@ -115,9 +115,9 @@ export const HUD: React.FC<HUDProps> = ({
               {xp} XP
             </span>
           </div>
-          <div className="flex items-center justify-between text-[11px] text-slate-400 mt-1">
-            <span>{getScientistRank(xp)}</span>
-            <span className="font-mono-tech text-emerald-400">
+          <div className="flex items-center justify-between gap-3 text-[11px] text-slate-400 mt-1">
+            <span className="truncate">{getScientistRank(xp)}</span>
+            <span className="font-mono-tech text-emerald-400 shrink-0">
               {completedModules.length}/45 Labs · {completedSyntheses.length}/12 Crises
             </span>
           </div>

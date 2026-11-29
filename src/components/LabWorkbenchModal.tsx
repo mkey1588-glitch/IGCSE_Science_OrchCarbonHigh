@@ -7,17 +7,20 @@ import {
   ArrowRight,
   Award,
   CheckCircle2,
+  Eye,
   FlaskConical,
   Link2,
   RotateCcw,
   Sparkles,
   X,
+  ZoomIn,
 } from 'lucide-react';
 import { ScienceModule } from '../types/science';
 import { getLinksForModule, getModuleById } from '../data';
 import { evaluateModuleSimulation } from '../simulation/scienceMath';
 import { createLabSceneController } from '../simulation/renderers/labSceneFactory';
 import { disposeObjectTree } from '../simulation/renderers/labUtils';
+import { applyStudioIBL } from '../graphics/pbrMaterials';
 import { LiveTelemetryChart } from './LiveTelemetryChart';
 import { audioEngine } from '../audio/audioEngine';
 
@@ -53,18 +56,24 @@ export const LabWorkbenchModal: React.FC<LabWorkbenchModalProps> = ({
   const [quizSubmitted, setQuizSubmitted] = useState(false);
   const [activeTab, setActiveTab] = useState<'experiment' | 'objectives' | 'synapses'>('experiment');
 
-  // Reset state whenever module changes
+  const camPresetRef = useRef<{ yaw: number; pitch: number; dist: number; autoRotate: boolean }>({
+    yaw: 0.45,
+    pitch: 0.38,
+    dist: 6.8,
+    autoRotate: true,
+  });
+
   useEffect(() => {
     setParams(defaultParams);
     setSelectedAnswers({});
     setShowQuiz(false);
     setQuizSubmitted(false);
     setActiveTab('experiment');
+    camPresetRef.current = { yaw: 0.45, pitch: 0.38, dist: 6.8, autoRotate: true };
   }, [module.id, defaultParams]);
 
   const sim = useMemo(() => evaluateModuleSimulation(module.id, params), [module.id, params]);
 
-  // Play target-locked chime once when goalMet flips true
   const prevGoalRef = useRef(false);
   useEffect(() => {
     if (sim.goalMet && !prevGoalRef.current) {
@@ -73,7 +82,6 @@ export const LabWorkbenchModal: React.FC<LabWorkbenchModalProps> = ({
     prevGoalRef.current = sim.goalMet;
   }, [sim.goalMet]);
 
-  // Connected Synapse Links + Resonance Multiplier
   const links = useMemo(() => getLinksForModule(module.id), [module.id]);
   const activeResonanceCount = useMemo(
     () =>
@@ -85,7 +93,6 @@ export const LabWorkbenchModal: React.FC<LabWorkbenchModalProps> = ({
   );
   const bonusMultiplier = 1 + activeResonanceCount * 0.15;
 
-  // 3D WebGL Lab Viewport
   const canvasHostRef = useRef<HTMLDivElement>(null);
   const controllerRef = useRef<ReturnType<typeof createLabSceneController> | null>(null);
   const simRef = useRef(sim);
@@ -99,7 +106,7 @@ export const LabWorkbenchModal: React.FC<LabWorkbenchModalProps> = ({
     scene.background = new THREE.Color(0x070d1d);
 
     const camera = new THREE.PerspectiveCamera(
-      44,
+      42,
       host.clientWidth / Math.max(1, host.clientHeight),
       0.1,
       100
@@ -109,53 +116,66 @@ export const LabWorkbenchModal: React.FC<LabWorkbenchModalProps> = ({
     renderer.setSize(host.clientWidth, host.clientHeight);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.1;
+    renderer.toneMappingExposure = 1.15;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     host.appendChild(renderer.domElement);
+
+    const disposeIBL = applyStudioIBL(renderer, scene);
 
     const composer = new EffectComposer(renderer);
     composer.addPass(new RenderPass(scene, camera));
     const bloom = new UnrealBloomPass(
       new THREE.Vector2(host.clientWidth, host.clientHeight),
-      0.32,
-      0.45,
-      0.84
+      0.28,
+      0.42,
+      0.86
     );
     composer.addPass(bloom);
 
-    // Three-point studio lighting
-    scene.add(new THREE.AmbientLight(0xdbeafe, 0.7));
-    const keyLight = new THREE.DirectionalLight(0xffffff, 1.5);
-    keyLight.position.set(5, 8, 6);
+    scene.add(new THREE.AmbientLight(0xdbeafe, 0.72));
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.55);
+    keyLight.position.set(5, 9, 6);
+    keyLight.castShadow = true;
     scene.add(keyLight);
-    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.9);
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.95);
     rimLight.position.set(-6, 4, -5);
     scene.add(rimLight);
+    const fillLight = new THREE.DirectionalLight(0xfef08a, 0.45);
+    fillLight.position.set(0, -3, 5);
+    scene.add(fillLight);
 
     const controller = createLabSceneController(module.id, params, simRef.current);
     controllerRef.current = controller;
     scene.add(controller.group);
 
-    let yaw = 0.45;
-    let pitch = 0.42;
-    let dist = 7.4;
     let dragging = false;
     let last = { x: 0, y: 0 };
 
     const onDown = (e: MouseEvent) => {
       dragging = true;
+      camPresetRef.current.autoRotate = false;
       last = { x: e.clientX, y: e.clientY };
     };
     const onMove = (e: MouseEvent) => {
       if (!dragging) return;
-      yaw -= (e.clientX - last.x) * 0.008;
-      pitch = THREE.MathUtils.clamp(pitch + (e.clientY - last.y) * 0.006, 0.12, 1.25);
+      camPresetRef.current.yaw -= (e.clientX - last.x) * 0.008;
+      camPresetRef.current.pitch = THREE.MathUtils.clamp(
+        camPresetRef.current.pitch + (e.clientY - last.y) * 0.006,
+        0.1,
+        1.35
+      );
       last = { x: e.clientX, y: e.clientY };
     };
     const onUp = () => {
       dragging = false;
     };
     const onWheel = (e: WheelEvent) => {
-      dist = THREE.MathUtils.clamp(dist + e.deltaY * 0.01, 4.2, 13.5);
+      camPresetRef.current.dist = THREE.MathUtils.clamp(
+        camPresetRef.current.dist + e.deltaY * 0.01,
+        3.8,
+        13.5
+      );
     };
 
     renderer.domElement.addEventListener('mousedown', onDown);
@@ -184,14 +204,17 @@ export const LabWorkbenchModal: React.FC<LabWorkbenchModalProps> = ({
       lastNow = now;
       elapsed += dt;
 
-      if (!dragging) yaw += dt * 0.14;
+      if (!dragging && camPresetRef.current.autoRotate) {
+        camPresetRef.current.yaw += dt * 0.14;
+      }
 
+      const { yaw, pitch, dist } = camPresetRef.current;
       camera.position.set(
         Math.sin(yaw) * Math.cos(pitch) * dist,
-        1.5 + Math.sin(pitch) * dist,
+        1.45 + Math.sin(pitch) * dist,
         Math.cos(yaw) * Math.cos(pitch) * dist
       );
-      camera.lookAt(0, 1.4, 0);
+      camera.lookAt(0, 1.35, 0);
 
       controller.tick(dt, elapsed, simRef.current);
       composer.render();
@@ -208,6 +231,7 @@ export const LabWorkbenchModal: React.FC<LabWorkbenchModalProps> = ({
       window.removeEventListener('resize', onResize);
       controller.dispose?.();
       controllerRef.current = null;
+      disposeIBL();
       disposeObjectTree(scene);
       composer.dispose();
       renderer.dispose();
@@ -218,13 +242,11 @@ export const LabWorkbenchModal: React.FC<LabWorkbenchModalProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [module.id]);
 
-  // Push param changes to live 3D controller
   useEffect(() => {
     controllerRef.current?.updateParams(params, sim);
   }, [params, sim]);
 
-  const allQuizCorrect =
-    module.quiz.every((q, idx) => selectedAnswers[idx] === q.correctIndex);
+  const allQuizCorrect = module.quiz.every((q, idx) => selectedAnswers[idx] === q.correctIndex);
   const isCompleted = completedModules.includes(module.id);
 
   const handleSubmitQuiz = () => {
@@ -240,10 +262,10 @@ export const LabWorkbenchModal: React.FC<LabWorkbenchModalProps> = ({
   const accent = DISC_ACCENT[module.discipline] ?? '#38bdf8';
 
   return (
-    <div className="fixed inset-0 z-40 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-3 md:p-5">
-      <div className="glass-panel w-full max-w-7xl h-[92vh] rounded-3xl overflow-hidden flex flex-col">
+    <div className="fixed inset-0 z-40 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-2 md:p-4">
+      <div className="glass-panel w-full max-w-7xl h-[94vh] rounded-3xl overflow-hidden flex flex-col">
         {/* Header */}
-        <div className="px-5 py-3.5 border-b border-slate-700/60 flex items-center justify-between gap-4 bg-slate-900/60">
+        <div className="px-5 py-3 border-b border-slate-700/60 flex items-center justify-between gap-4 bg-slate-900/65">
           <div className="flex items-center gap-3 min-w-0">
             <span
               className="px-2.5 py-1 rounded-lg font-mono-tech text-xs font-bold text-slate-950 shrink-0"
@@ -253,7 +275,7 @@ export const LabWorkbenchModal: React.FC<LabWorkbenchModalProps> = ({
             </span>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h2 className="text-base md:text-lg font-bold text-white truncate">
+                <h2 className="text-sm md:text-lg font-bold text-white truncate">
                   {module.questTitle}
                 </h2>
                 {isCompleted && (
@@ -285,41 +307,73 @@ export const LabWorkbenchModal: React.FC<LabWorkbenchModalProps> = ({
           </div>
         </div>
 
-        {/* Main Body: Left 3D Stage + Right Interactive Controls & Knowledge */}
-        <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12">
-          {/* Left 3D Virtual Experiment Viewport */}
-          <div className="lg:col-span-7 relative flex flex-col bg-slate-950 border-b lg:border-b-0 lg:border-r border-slate-700/60 min-h-[280px]">
-            <div ref={canvasHostRef} className="flex-1 w-full h-full cursor-grab active:cursor-grabbing" />
-
-            {/* Floating Real-Life Context Pill */}
-            <div className="absolute top-3 left-3 right-3 pointer-events-none flex flex-wrap justify-between gap-2">
-              <div className="pointer-events-auto glass-panel rounded-xl px-3.5 py-2.5 max-w-md">
-                <div className="text-[10px] uppercase tracking-wider text-sky-400 font-semibold">
-                  Everyday Real-Life Scenario
-                </div>
-                <p className="text-xs text-slate-200 leading-relaxed mt-0.5">
-                  {module.everydayScenario}
-                </p>
-              </div>
-              <div className="pointer-events-auto glass-panel rounded-xl px-3 py-1.5 text-[11px] text-slate-400 self-start">
-                Drag to Orbit · Scroll to Zoom
+        {/* Main Body: Side-by-side at md+ */}
+        <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-12">
+          {/* Left 3D Virtual Experiment Column (Scenario strip ABOVE + Unobstructed 3D Canvas + Telemetry strip BELOW) */}
+          <div className="md:col-span-7 flex flex-col bg-slate-950 border-b md:border-b-0 md:border-r border-slate-700/60 min-h-[340px]">
+            {/* Compact Everyday Scenario Bar Above 3D Viewport */}
+            <div className="px-4 py-2 bg-slate-900/75 border-b border-slate-800 flex items-center justify-between gap-3">
+              <p className="text-xs text-slate-200 leading-snug line-clamp-2">
+                <span className="text-sky-400 font-semibold uppercase tracking-wider text-[10px] mr-1.5">
+                  Real-Life Context:
+                </span>
+                {module.everydayScenario}
+              </p>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  onClick={() => {
+                    camPresetRef.current = { yaw: 0.45, pitch: 0.38, dist: 6.8, autoRotate: true };
+                  }}
+                  className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[10px] text-slate-300 flex items-center gap-1 cursor-pointer"
+                  title="Reset 3D Camera"
+                >
+                  <Eye className="w-3 h-3" /> Reset
+                </button>
+                <button
+                  onClick={() => {
+                    camPresetRef.current.dist = Math.max(4.0, camPresetRef.current.dist - 1.2);
+                  }}
+                  className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[10px] text-slate-300 flex items-center gap-1 cursor-pointer"
+                  title="Zoom In"
+                >
+                  <ZoomIn className="w-3 h-3" /> Zoom+
+                </button>
+                <button
+                  onClick={() => {
+                    camPresetRef.current = { yaw: 0.0, pitch: 1.15, dist: 7.5, autoRotate: false };
+                  }}
+                  className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[10px] text-slate-300 cursor-pointer"
+                  title="Top-Down View"
+                >
+                  Top
+                </button>
               </div>
             </div>
 
-            {/* Bottom Live Telemetry Strip */}
-            <div className="absolute bottom-3 left-3 right-3 pointer-events-none grid grid-cols-3 gap-2">
+            {/* Completely Unobstructed 3D Canvas */}
+            <div className="relative flex-1 min-h-[240px]">
+              <div ref={canvasHostRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
+              <div className="absolute top-2.5 right-3 pointer-events-none text-[10px] px-2.5 py-1 rounded-full bg-slate-900/70 border border-slate-700/60 text-slate-400">
+                Drag Orbit · Scroll Zoom
+              </div>
+            </div>
+
+            {/* Compact Telemetry Readout Strip Below 3D Viewport */}
+            <div className="px-3 py-2 bg-slate-900/80 border-t border-slate-800 grid grid-cols-3 gap-2">
               {sim.metrics.map((m) => (
                 <div
                   key={m.label}
-                  className={`glass-panel rounded-xl px-3 py-2 border ${
-                    m.highlight ? 'border-emerald-400/50 bg-emerald-950/30' : 'border-slate-700/50'
+                  className={`rounded-xl px-2.5 py-1.5 border ${
+                    m.highlight
+                      ? 'border-emerald-400/50 bg-emerald-950/35'
+                      : 'border-slate-700/60 bg-slate-950/60'
                   }`}
                 >
                   <div className="text-[10px] uppercase tracking-wider text-slate-400 truncate">
                     {m.label}
                   </div>
                   <div
-                    className={`font-mono-tech text-xs md:text-sm font-bold truncate mt-0.5 ${
+                    className={`font-mono-tech text-xs font-bold truncate mt-0.5 ${
                       m.highlight ? 'text-emerald-300' : 'text-white'
                     }`}
                   >
@@ -330,10 +384,9 @@ export const LabWorkbenchModal: React.FC<LabWorkbenchModalProps> = ({
             </div>
           </div>
 
-          {/* Right Panel: Controls, Live Graph, Objectives, Synapses, Quiz */}
-          <div className="lg:col-span-5 flex flex-col min-h-0 bg-slate-900/40">
-            {/* Sub-navigation Tabs */}
-            <div className="px-4 pt-3 pb-2 border-b border-slate-700/50 flex items-center gap-2">
+          {/* Right Panel: Controls, Live Graph, Objectives & Key Facts, Synapses, Quiz */}
+          <div className="md:col-span-5 flex flex-col min-h-0 bg-slate-900/45">
+            <div className="px-4 pt-3 pb-2 border-b border-slate-700/50 flex items-center gap-1.5">
               <button
                 onClick={() => setActiveTab('experiment')}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
@@ -348,7 +401,7 @@ export const LabWorkbenchModal: React.FC<LabWorkbenchModalProps> = ({
                   activeTab === 'objectives' ? 'bg-sky-500 text-slate-950' : 'text-slate-300 hover:bg-slate-800'
                 }`}
               >
-                IGCSE Objectives ({module.objectives.length})
+                Syllabus & Facts ({module.objectives.length})
               </button>
               <button
                 onClick={() => setActiveTab('synapses')}
@@ -360,10 +413,9 @@ export const LabWorkbenchModal: React.FC<LabWorkbenchModalProps> = ({
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto custom-scroll p-4 space-y-4">
+            <div className="flex-1 overflow-y-auto custom-scroll p-4 space-y-3.5">
               {activeTab === 'experiment' && (
                 <>
-                  {/* Mission Goal Banner */}
                   <div
                     className={`rounded-2xl p-3.5 border transition ${
                       sim.goalMet
@@ -396,8 +448,7 @@ export const LabWorkbenchModal: React.FC<LabWorkbenchModalProps> = ({
                     </p>
                   </div>
 
-                  {/* Interactive Apparatus Controls */}
-                  <div className="glass-card rounded-2xl p-4 space-y-3.5">
+                  <div className="glass-card rounded-2xl p-3.5 space-y-3">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-bold uppercase tracking-wider text-slate-300">
                         Interactive Apparatus Controls
@@ -463,20 +514,18 @@ export const LabWorkbenchModal: React.FC<LabWorkbenchModalProps> = ({
                     ))}
                   </div>
 
-                  {/* Live Scientific Telemetry Chart */}
                   <LiveTelemetryChart graph={sim.graph} accentColor={accent} />
 
-                  {/* Mastery Quiz Gate */}
                   <div className="glass-card rounded-2xl p-4">
                     {!showQuiz ? (
                       <div className="flex items-center justify-between gap-3">
                         <div>
                           <div className="text-xs font-bold text-white">
-                            Complete Quest & Verify Mastery
+                            Complete Quest & Verify Mastery ({module.quiz.length} Questions)
                           </div>
                           <div className="text-[11px] text-slate-400">
                             {sim.goalMet
-                              ? 'Experiment complete! Answer the Core & Extended check to earn XP.'
+                              ? 'Experiment complete! Pass the Core & Extended check to earn XP.'
                               : 'Solve the 3D virtual experiment target above first, or preview questions.'}
                           </div>
                         </div>
@@ -603,6 +652,22 @@ export const LabWorkbenchModal: React.FC<LabWorkbenchModalProps> = ({
                       ))}
                     </div>
                   </div>
+
+                  {module.keyFacts && module.keyFacts.length > 0 && (
+                    <div className="glass-card rounded-2xl p-4 space-y-2">
+                      <div className="text-xs font-bold uppercase tracking-wider text-amber-300">
+                        High-Yield IGCSE Exam Notes
+                      </div>
+                      <ul className="space-y-1.5">
+                        {module.keyFacts.map((fact, idx) => (
+                          <li key={idx} className="text-xs text-slate-200 flex items-start gap-2">
+                            <span className="text-amber-400 font-bold">•</span>
+                            <span>{fact}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
 
                   <div className="glass-card rounded-2xl p-4 space-y-2.5">
                     <div className="text-xs font-bold uppercase tracking-wider text-emerald-400">
