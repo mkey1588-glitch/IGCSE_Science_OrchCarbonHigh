@@ -1324,7 +1324,7 @@ export const BIOLOGY_MODULES: ScienceModule[] = [
         explanation: 'The placenta separates maternal and fetal blood while exchanging dissolved substances, and HIV specifically depletes T-lymphocytes needed to coordinate antibody production.',
       },
     ],
-    worldOffset: [-5, 5],
+    worldOffset: [-6.8, 3.2],
   },
   {
     id: 'B17',

@@ -54,10 +54,11 @@ const DISCIPLINE_COLOR: Record<Discipline, { num: number; hex: string }> = {
 
 export function getTerrainHeight(x: number, z: number): number {
   const r = Math.hypot(x, z);
-  if (r < 17) return -1.6;
-  const ring = Math.sin(Math.min(1, (r - 17) / 36) * Math.PI);
-  const northCliff = z < -28 ? Math.min(3.5, (-28 - z) * 0.16) : 0;
-  return Math.max(0.15, ring * 1.4 + northCliff);
+  if (r <= 16 || r >= 54) return -2.0;
+  const u = (r - 16) / 38;
+  const arch = Math.sin(u * Math.PI) * 2.4 - 0.35;
+  const northCliff = z < -28 && r < 50 ? Math.min(3.2, (-28 - z) * 0.15) : 0;
+  return arch + northCliff;
 }
 
 function addPitchedBuilding(
@@ -174,7 +175,7 @@ export function buildVeridiaWorld(): WorldHandles {
     uTime: { value: 0 },
     uSunColor: { value: new THREE.Color(0xbae6fd) },
   };
-  const waterGeo = new THREE.PlaneGeometry(280, 280, 80, 80);
+  const waterGeo = new THREE.PlaneGeometry(600, 600, 96, 96);
   waterGeo.rotateX(-Math.PI / 2);
   const waterMat = new THREE.ShaderMaterial({
     uniforms: waterUniforms,
@@ -211,7 +212,7 @@ export function buildVeridiaWorld(): WorldHandles {
     `,
   });
   const water = new THREE.Mesh(waterGeo, waterMat);
-  water.position.y = -0.35;
+  water.position.y = -0.25;
   root.add(water);
 
   // 3. Sculpted Coastal Island Terrain + Harbor Cobblestone Promenade
@@ -219,6 +220,7 @@ export function buildVeridiaWorld(): WorldHandles {
   terrainGeo.rotateX(-Math.PI / 2);
   const posAttr = terrainGeo.attributes.position as THREE.BufferAttribute;
   const colors = new Float32Array(posAttr.count * 3);
+  const cSeabed = new THREE.Color(0x082f49);
   const cSand = new THREE.Color(0xe5d3a8);
   const cGrass = new THREE.Color(0x1f6e4b);
   const cHigh = new THREE.Color(0x165a3c);
@@ -229,7 +231,7 @@ export function buildVeridiaWorld(): WorldHandles {
     const z = posAttr.getZ(i);
     const h = getTerrainHeight(x, z);
     posAttr.setY(i, h);
-    const col = h < 0.25 ? cSand : h > 2.2 ? cRock : h > 1.3 ? cHigh : cGrass;
+    const col = h < -0.5 ? cSeabed : h < 0.25 ? cSand : h > 2.2 ? cRock : h > 1.3 ? cHigh : cGrass;
     colors[i * 3] = col.r;
     colors[i * 3 + 1] = col.g;
     colors[i * 3 + 2] = col.b;
@@ -254,7 +256,7 @@ export function buildVeridiaWorld(): WorldHandles {
     })
   );
   ringRoad.rotation.x = -Math.PI / 2;
-  ringRoad.position.y = 0.9;
+  ringRoad.position.y = getTerrainHeight(25.5, 0) + 0.08;
   ringRoad.receiveShadow = true;
   root.add(ringRoad);
 
@@ -340,22 +342,22 @@ export function buildVeridiaWorld(): WorldHandles {
     } else if (dist.id === 'conservatory') {
       // Grand Geodesic Biodome + Vertical Strawberry LED Racks
       const ringWall = new THREE.Mesh(new THREE.CylinderGeometry(4.8, 5.1, 1.2, 24), createBrushedMetal(0x334155, 0.5, 0.5));
-      ringWall.position.set(0, 0.6, 4.6);
+      ringWall.position.set(0, 0.6, 7.6);
       const glassDome = new THREE.Mesh(
         new THREE.SphereGeometry(4.7, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.52),
         createBorosilicateGlass(0x6ee7b7, 0.34)
       );
-      glassDome.position.set(0, 1.15, 4.6);
+      glassDome.position.set(0, 1.15, 7.6);
       const ribs = new THREE.Mesh(
         new THREE.IcosahedronGeometry(4.76, 1),
         new THREE.MeshStandardMaterial({ color: 0x10b981, wireframe: true })
       );
-      ribs.position.set(0, 1.15, 4.6);
+      ribs.position.set(0, 1.15, 7.6);
       const innerRack = new THREE.Mesh(
         new THREE.CylinderGeometry(0.8, 0.8, 3.2, 12),
         new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0xe11d48, emissiveIntensity: 1.0 })
       );
-      innerRack.position.set(0, 1.8, 4.6);
+      innerRack.position.set(0, 1.8, 7.6);
       dGroup.add(ringWall, glassDome, ribs, innerRack);
     } else if (dist.id === 'clinic') {
       // Curved Modern Hospital Wing + Helipad + Rotating DNA Tower
@@ -436,7 +438,7 @@ export function buildVeridiaWorld(): WorldHandles {
 
   // 5. Striped Coastal Fresnel Lighthouse + Offshore Wind Turbines + Multi-Window Tram + Hydrogen Ferry
   const lighthouse = new THREE.Group();
-  lighthouse.position.set(-22, getTerrainHeight(-22, 12), 12);
+  lighthouse.position.set(-44, getTerrainHeight(-44, 24), 24);
   for (let s = 0; s < 5; s++) {
     const seg = new THREE.Mesh(
       new THREE.CylinderGeometry(1.3 - s * 0.08, 1.38 - s * 0.08, 2.0, 20),
@@ -521,7 +523,7 @@ export function buildVeridiaWorld(): WorldHandles {
   // 6. Multi-Crown Stylized Trees & Coastal Streetlamps
   for (let i = 0; i < 64; i++) {
     const a = (i / 64) * Math.PI * 2 + 0.13;
-    const rad = 45.5 + (i % 4) * 3.4;
+    const rad = 45.5 + (i % 3) * 1.8;
     const x = Math.cos(a) * rad;
     const z = Math.sin(a) * rad;
     const tree = buildDetailedTree(i);
@@ -636,7 +638,7 @@ export function buildVeridiaWorld(): WorldHandles {
       });
       beamHolder.rotation.y = elapsed * 0.45;
       const tramAngle = elapsed * 0.22;
-      tramGroup.position.set(Math.cos(tramAngle) * 25.5, 0.85, Math.sin(tramAngle) * 25.5);
+      tramGroup.position.set(Math.cos(tramAngle) * 25.5, getTerrainHeight(25.5, 0), Math.sin(tramAngle) * 25.5);
       tramGroup.rotation.y = -tramAngle;
       ferryGroup.position.set(
         Math.cos(elapsed * 0.28) * 9.5,
