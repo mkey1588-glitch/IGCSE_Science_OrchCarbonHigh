@@ -1,0 +1,697 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import {
+  ArrowRight,
+  Award,
+  CheckCircle2,
+  FlaskConical,
+  Link2,
+  RotateCcw,
+  Sparkles,
+  X,
+} from 'lucide-react';
+import { ScienceModule } from '../types/science';
+import { getLinksForModule, getModuleById } from '../data';
+import { evaluateModuleSimulation } from '../simulation/scienceMath';
+import { createLabSceneController } from '../simulation/renderers/labSceneFactory';
+import { disposeObjectTree } from '../simulation/renderers/labUtils';
+import { LiveTelemetryChart } from './LiveTelemetryChart';
+import { audioEngine } from '../audio/audioEngine';
+
+interface LabWorkbenchModalProps {
+  module: ScienceModule;
+  completedModules: string[];
+  onCompleteModule: (moduleId: string, multiplier: number) => void;
+  onJumpToModule: (moduleId: string) => void;
+  onClose: () => void;
+}
+
+const DISC_ACCENT: Record<string, string> = {
+  biology: '#10b981',
+  chemistry: '#38bdf8',
+  physics: '#a855f7',
+};
+
+export const LabWorkbenchModal: React.FC<LabWorkbenchModalProps> = ({
+  module,
+  completedModules,
+  onCompleteModule,
+  onJumpToModule,
+  onClose,
+}) => {
+  const defaultParams = useMemo(
+    () => Object.fromEntries(module.controls.map((c) => [c.id, c.defaultValue])),
+    [module]
+  );
+
+  const [params, setParams] = useState<Record<string, number>>(defaultParams);
+  const [selectedAnswers, setSelectedAnswers] = useState<Record<number, number>>({});
+  const [showQuiz, setShowQuiz] = useState(false);
+  const [quizSubmitted, setQuizSubmitted] = useState(false);
+  const [activeTab, setActiveTab] = useState<'experiment' | 'objectives' | 'synapses'>('experiment');
+
+  // Reset state whenever module changes
+  useEffect(() => {
+    setParams(defaultParams);
+    setSelectedAnswers({});
+    setShowQuiz(false);
+    setQuizSubmitted(false);
+    setActiveTab('experiment');
+  }, [module.id, defaultParams]);
+
+  const sim = useMemo(() => evaluateModuleSimulation(module.id, params), [module.id, params]);
+
+  // Play target-locked chime once when goalMet flips true
+  const prevGoalRef = useRef(false);
+  useEffect(() => {
+    if (sim.goalMet && !prevGoalRef.current) {
+      audioEngine.playTargetLocked();
+    }
+    prevGoalRef.current = sim.goalMet;
+  }, [sim.goalMet]);
+
+  // Connected Synapse Links + Resonance Multiplier
+  const links = useMemo(() => getLinksForModule(module.id), [module.id]);
+  const activeResonanceCount = useMemo(
+    () =>
+      links.filter((l) => {
+        const other = l.fromId === module.id ? l.toId : l.fromId;
+        return completedModules.includes(other);
+      }).length,
+    [links, module.id, completedModules]
+  );
+  const bonusMultiplier = 1 + activeResonanceCount * 0.15;
+
+  // 3D WebGL Lab Viewport
+  const canvasHostRef = useRef<HTMLDivElement>(null);
+  const controllerRef = useRef<ReturnType<typeof createLabSceneController> | null>(null);
+  const simRef = useRef(sim);
+  simRef.current = sim;
+
+  useEffect(() => {
+    const host = canvasHostRef.current;
+    if (!host) return;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x070d1d);
+
+    const camera = new THREE.PerspectiveCamera(
+      44,
+      host.clientWidth / Math.max(1, host.clientHeight),
+      0.1,
+      100
+    );
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(host.clientWidth, host.clientHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.1;
+    host.appendChild(renderer.domElement);
+
+    const composer = new EffectComposer(renderer);
+    composer.addPass(new RenderPass(scene, camera));
+    const bloom = new UnrealBloomPass(
+      new THREE.Vector2(host.clientWidth, host.clientHeight),
+      0.32,
+      0.45,
+      0.84
+    );
+    composer.addPass(bloom);
+
+    // Three-point studio lighting
+    scene.add(new THREE.AmbientLight(0xdbeafe, 0.7));
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.5);
+    keyLight.position.set(5, 8, 6);
+    scene.add(keyLight);
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.9);
+    rimLight.position.set(-6, 4, -5);
+    scene.add(rimLight);
+
+    const controller = createLabSceneController(module.id, params, simRef.current);
+    controllerRef.current = controller;
+    scene.add(controller.group);
+
+    let yaw = 0.45;
+    let pitch = 0.42;
+    let dist = 7.4;
+    let dragging = false;
+    let last = { x: 0, y: 0 };
+
+    const onDown = (e: MouseEvent) => {
+      dragging = true;
+      last = { x: e.clientX, y: e.clientY };
+    };
+    const onMove = (e: MouseEvent) => {
+      if (!dragging) return;
+      yaw -= (e.clientX - last.x) * 0.008;
+      pitch = THREE.MathUtils.clamp(pitch + (e.clientY - last.y) * 0.006, 0.12, 1.25);
+      last = { x: e.clientX, y: e.clientY };
+    };
+    const onUp = () => {
+      dragging = false;
+    };
+    const onWheel = (e: WheelEvent) => {
+      dist = THREE.MathUtils.clamp(dist + e.deltaY * 0.01, 4.2, 13.5);
+    };
+
+    renderer.domElement.addEventListener('mousedown', onDown);
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+    renderer.domElement.addEventListener('wheel', onWheel, { passive: true });
+
+    const onResize = () => {
+      if (!host) return;
+      const w = host.clientWidth;
+      const h = Math.max(1, host.clientHeight);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+      composer.setSize(w, h);
+    };
+    window.addEventListener('resize', onResize);
+
+    let rafId = 0;
+    let lastNow = performance.now();
+    let elapsed = 0;
+
+    const animate = (now: number) => {
+      rafId = requestAnimationFrame(animate);
+      const dt = Math.min((now - lastNow) / 1000, 0.05);
+      lastNow = now;
+      elapsed += dt;
+
+      if (!dragging) yaw += dt * 0.14;
+
+      camera.position.set(
+        Math.sin(yaw) * Math.cos(pitch) * dist,
+        1.5 + Math.sin(pitch) * dist,
+        Math.cos(yaw) * Math.cos(pitch) * dist
+      );
+      camera.lookAt(0, 1.4, 0);
+
+      controller.tick(dt, elapsed, simRef.current);
+      composer.render();
+    };
+
+    rafId = requestAnimationFrame(animate);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      renderer.domElement.removeEventListener('mousedown', onDown);
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+      renderer.domElement.removeEventListener('wheel', onWheel);
+      window.removeEventListener('resize', onResize);
+      controller.dispose?.();
+      controllerRef.current = null;
+      disposeObjectTree(scene);
+      composer.dispose();
+      renderer.dispose();
+      if (renderer.domElement.parentNode === host) {
+        host.removeChild(renderer.domElement);
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [module.id]);
+
+  // Push param changes to live 3D controller
+  useEffect(() => {
+    controllerRef.current?.updateParams(params, sim);
+  }, [params, sim]);
+
+  const allQuizCorrect =
+    module.quiz.every((q, idx) => selectedAnswers[idx] === q.correctIndex);
+  const isCompleted = completedModules.includes(module.id);
+
+  const handleSubmitQuiz = () => {
+    setQuizSubmitted(true);
+    if (allQuizCorrect) {
+      audioEngine.playVictoryFanfare();
+      onCompleteModule(module.id, bonusMultiplier);
+    } else {
+      audioEngine.playClick();
+    }
+  };
+
+  const accent = DISC_ACCENT[module.discipline] ?? '#38bdf8';
+
+  return (
+    <div className="fixed inset-0 z-40 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-3 md:p-5">
+      <div className="glass-panel w-full max-w-7xl h-[92vh] rounded-3xl overflow-hidden flex flex-col">
+        {/* Header */}
+        <div className="px-5 py-3.5 border-b border-slate-700/60 flex items-center justify-between gap-4 bg-slate-900/60">
+          <div className="flex items-center gap-3 min-w-0">
+            <span
+              className="px-2.5 py-1 rounded-lg font-mono-tech text-xs font-bold text-slate-950 shrink-0"
+              style={{ backgroundColor: accent }}
+            >
+              {module.id}
+            </span>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h2 className="text-base md:text-lg font-bold text-white truncate">
+                  {module.questTitle}
+                </h2>
+                {isCompleted && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shrink-0">
+                    <CheckCircle2 className="w-3 h-3" /> Mastered
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-slate-400 truncate">
+                {module.code} · {module.title} · Mentor: {module.npcName}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {activeResonanceCount > 0 && (
+              <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-300 text-xs font-semibold">
+                <Sparkles className="w-3.5 h-3.5" />
+                +{Math.round((bonusMultiplier - 1) * 100)}% Synapse Resonance
+              </span>
+            )}
+            <button
+              onClick={onClose}
+              className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition cursor-pointer"
+              title="Return to Veridia Harbor [Esc]"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Main Body: Left 3D Stage + Right Interactive Controls & Knowledge */}
+        <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12">
+          {/* Left 3D Virtual Experiment Viewport */}
+          <div className="lg:col-span-7 relative flex flex-col bg-slate-950 border-b lg:border-b-0 lg:border-r border-slate-700/60 min-h-[280px]">
+            <div ref={canvasHostRef} className="flex-1 w-full h-full cursor-grab active:cursor-grabbing" />
+
+            {/* Floating Real-Life Context Pill */}
+            <div className="absolute top-3 left-3 right-3 pointer-events-none flex flex-wrap justify-between gap-2">
+              <div className="pointer-events-auto glass-panel rounded-xl px-3.5 py-2.5 max-w-md">
+                <div className="text-[10px] uppercase tracking-wider text-sky-400 font-semibold">
+                  Everyday Real-Life Scenario
+                </div>
+                <p className="text-xs text-slate-200 leading-relaxed mt-0.5">
+                  {module.everydayScenario}
+                </p>
+              </div>
+              <div className="pointer-events-auto glass-panel rounded-xl px-3 py-1.5 text-[11px] text-slate-400 self-start">
+                Drag to Orbit · Scroll to Zoom
+              </div>
+            </div>
+
+            {/* Bottom Live Telemetry Strip */}
+            <div className="absolute bottom-3 left-3 right-3 pointer-events-none grid grid-cols-3 gap-2">
+              {sim.metrics.map((m) => (
+                <div
+                  key={m.label}
+                  className={`glass-panel rounded-xl px-3 py-2 border ${
+                    m.highlight ? 'border-emerald-400/50 bg-emerald-950/30' : 'border-slate-700/50'
+                  }`}
+                >
+                  <div className="text-[10px] uppercase tracking-wider text-slate-400 truncate">
+                    {m.label}
+                  </div>
+                  <div
+                    className={`font-mono-tech text-xs md:text-sm font-bold truncate mt-0.5 ${
+                      m.highlight ? 'text-emerald-300' : 'text-white'
+                    }`}
+                  >
+                    {m.value}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Right Panel: Controls, Live Graph, Objectives, Synapses, Quiz */}
+          <div className="lg:col-span-5 flex flex-col min-h-0 bg-slate-900/40">
+            {/* Sub-navigation Tabs */}
+            <div className="px-4 pt-3 pb-2 border-b border-slate-700/50 flex items-center gap-2">
+              <button
+                onClick={() => setActiveTab('experiment')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                  activeTab === 'experiment' ? 'bg-sky-500 text-slate-950' : 'text-slate-300 hover:bg-slate-800'
+                }`}
+              >
+                3D Experiment & Data
+              </button>
+              <button
+                onClick={() => setActiveTab('objectives')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                  activeTab === 'objectives' ? 'bg-sky-500 text-slate-950' : 'text-slate-300 hover:bg-slate-800'
+                }`}
+              >
+                IGCSE Objectives ({module.objectives.length})
+              </button>
+              <button
+                onClick={() => setActiveTab('synapses')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                  activeTab === 'synapses' ? 'bg-purple-500 text-white' : 'text-slate-300 hover:bg-slate-800'
+                }`}
+              >
+                Synapses ({links.length})
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto custom-scroll p-4 space-y-4">
+              {activeTab === 'experiment' && (
+                <>
+                  {/* Mission Goal Banner */}
+                  <div
+                    className={`rounded-2xl p-3.5 border transition ${
+                      sim.goalMet
+                        ? 'bg-emerald-500/15 border-emerald-400/50'
+                        : 'bg-slate-800/50 border-slate-700/60'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <span className="text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 text-white">
+                        <FlaskConical className="w-4 h-4 text-sky-400" />
+                        {sim.goalMet ? 'Experiment Target Achieved!' : 'Lab Mission Objective'}
+                      </span>
+                      <span className="font-mono-tech text-xs text-sky-300">
+                        {sim.goalProgress}%
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-200 leading-relaxed">
+                      {module.missionGoalDescription}
+                    </p>
+                    <div className="mt-2 h-1.5 w-full bg-slate-900 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full transition-all duration-300 ${
+                          sim.goalMet ? 'bg-emerald-400' : 'bg-sky-400'
+                        }`}
+                        style={{ width: `${sim.goalProgress}%` }}
+                      />
+                    </div>
+                    <p className="text-[11px] text-amber-300/90 mt-2">
+                      {sim.scientificFeedback}
+                    </p>
+                  </div>
+
+                  {/* Interactive Apparatus Controls */}
+                  <div className="glass-card rounded-2xl p-4 space-y-3.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                        Interactive Apparatus Controls
+                      </span>
+                      <button
+                        onClick={() => {
+                          audioEngine.playClick();
+                          setParams(defaultParams);
+                        }}
+                        className="text-[11px] text-slate-400 hover:text-white flex items-center gap-1 cursor-pointer"
+                      >
+                        <RotateCcw className="w-3 h-3" /> Reset
+                      </button>
+                    </div>
+
+                    {module.controls.map((ctrl) => (
+                      <div key={ctrl.id} className="space-y-1.5">
+                        <div className="flex items-center justify-between text-xs">
+                          <label className="font-medium text-slate-200">{ctrl.label}</label>
+                          <span className="font-mono-tech text-sky-300 font-semibold">
+                            {ctrl.options
+                              ? ctrl.options.find((o) => o.value === params[ctrl.id])?.label ?? params[ctrl.id]
+                              : `${params[ctrl.id]} ${ctrl.unit}`}
+                          </span>
+                        </div>
+
+                        {ctrl.options ? (
+                          <div className="grid grid-cols-2 gap-1.5">
+                            {ctrl.options.map((opt) => {
+                              const active = params[ctrl.id] === opt.value;
+                              return (
+                                <button
+                                  key={opt.value}
+                                  onClick={() => {
+                                    audioEngine.playClick();
+                                    setParams((prev) => ({ ...prev, [ctrl.id]: opt.value }));
+                                  }}
+                                  className={`px-2.5 py-2 rounded-xl text-[11px] font-medium border text-left transition cursor-pointer ${
+                                    active
+                                      ? 'bg-sky-500/20 border-sky-400 text-white'
+                                      : 'bg-slate-900/60 border-slate-700/60 text-slate-300 hover:border-slate-500'
+                                  }`}
+                                >
+                                  {opt.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <input
+                            type="range"
+                            min={ctrl.min}
+                            max={ctrl.max}
+                            step={ctrl.step}
+                            value={params[ctrl.id] ?? ctrl.defaultValue}
+                            onChange={(e) => {
+                              setParams((prev) => ({ ...prev, [ctrl.id]: Number(e.target.value) }));
+                            }}
+                            className="w-full sci-slider"
+                          />
+                        )}
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Live Scientific Telemetry Chart */}
+                  <LiveTelemetryChart graph={sim.graph} accentColor={accent} />
+
+                  {/* Mastery Quiz Gate */}
+                  <div className="glass-card rounded-2xl p-4">
+                    {!showQuiz ? (
+                      <div className="flex items-center justify-between gap-3">
+                        <div>
+                          <div className="text-xs font-bold text-white">
+                            Complete Quest & Verify Mastery
+                          </div>
+                          <div className="text-[11px] text-slate-400">
+                            {sim.goalMet
+                              ? 'Experiment complete! Answer the Core & Extended check to earn XP.'
+                              : 'Solve the 3D virtual experiment target above first, or preview questions.'}
+                          </div>
+                        </div>
+                        <button
+                          onClick={() => {
+                            audioEngine.playClick();
+                            setShowQuiz(true);
+                          }}
+                          className={`px-4 py-2 rounded-xl text-xs font-bold transition shrink-0 cursor-pointer ${
+                            sim.goalMet
+                              ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-lg shadow-emerald-500/25'
+                              : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600'
+                          }`}
+                        >
+                          {isCompleted ? 'Review Quiz' : 'Mastery Check →'}
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="space-y-4">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-bold uppercase tracking-wider text-emerald-300 flex items-center gap-1.5">
+                            <Award className="w-4 h-4" /> IGCSE Core & Extended Mastery Check
+                          </span>
+                          <button
+                            onClick={() => setShowQuiz(false)}
+                            className="text-xs text-slate-400 hover:text-white cursor-pointer"
+                          >
+                            Collapse
+                          </button>
+                        </div>
+
+                        {module.quiz.map((q, qIdx) => (
+                          <div key={qIdx} className="space-y-2 border-t border-slate-700/50 pt-3">
+                            <div className="flex items-start gap-2">
+                              <span
+                                className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
+                                  q.tier === 'Extended'
+                                    ? 'bg-purple-500/20 text-purple-300 border border-purple-400/30'
+                                    : 'bg-sky-500/20 text-sky-300 border border-sky-400/30'
+                                }`}
+                              >
+                                {q.tier}
+                              </span>
+                              <p className="text-xs font-medium text-slate-100 leading-relaxed">
+                                {q.question}
+                              </p>
+                            </div>
+                            <div className="space-y-1.5">
+                              {q.options.map((opt, oIdx) => {
+                                const picked = selectedAnswers[qIdx] === oIdx;
+                                const right = quizSubmitted && oIdx === q.correctIndex;
+                                const wrong = quizSubmitted && picked && oIdx !== q.correctIndex;
+                                return (
+                                  <button
+                                    key={oIdx}
+                                    onClick={() =>
+                                      setSelectedAnswers((prev) => ({ ...prev, [qIdx]: oIdx }))
+                                    }
+                                    className={`w-full text-left px-3 py-2 rounded-xl text-xs border transition cursor-pointer ${
+                                      right
+                                        ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
+                                        : wrong
+                                        ? 'bg-rose-500/20 border-rose-400 text-rose-200'
+                                        : picked
+                                        ? 'bg-sky-500/20 border-sky-400 text-white'
+                                        : 'bg-slate-900/60 border-slate-700/50 text-slate-300 hover:border-slate-500'
+                                    }`}
+                                  >
+                                    {opt}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                            {quizSubmitted && (
+                              <p className="text-[11px] text-slate-300 bg-slate-950/60 p-2 rounded-lg">
+                                {q.explanation}
+                              </p>
+                            )}
+                          </div>
+                        ))}
+
+                        <button
+                          onClick={handleSubmitQuiz}
+                          disabled={!sim.goalMet}
+                          className={`w-full py-2.5 rounded-xl text-xs font-bold transition ${
+                            sim.goalMet
+                              ? 'bg-gradient-to-r from-emerald-500 to-sky-500 text-slate-950 hover:brightness-110 cursor-pointer'
+                              : 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                          }`}
+                        >
+                          {!sim.goalMet
+                            ? 'Complete the 3D Experiment Target Above First'
+                            : quizSubmitted && allQuizCorrect
+                            ? `Quest Mastered! (+${Math.round(120 * bonusMultiplier)} XP)`
+                            : 'Submit Answers & Complete Quest'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
+
+              {activeTab === 'objectives' && (
+                <div className="space-y-3">
+                  <div className="glass-card rounded-2xl p-4">
+                    <div className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
+                      NPC Quest Briefing — {module.npcName}
+                    </div>
+                    <p className="text-xs text-slate-200 leading-relaxed">{module.questBrief}</p>
+                  </div>
+
+                  <div className="glass-card rounded-2xl p-4">
+                    <div className="text-xs font-bold uppercase tracking-wider text-sky-400 mb-2">
+                      Key Equations & Principles
+                    </div>
+                    <div className="space-y-1.5">
+                      {module.keyEquations.map((eq, i) => (
+                        <div
+                          key={i}
+                          className="font-mono-tech text-xs text-amber-200 bg-slate-950/70 px-3 py-2 rounded-lg border border-slate-700/60"
+                        >
+                          {eq}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="glass-card rounded-2xl p-4 space-y-2.5">
+                    <div className="text-xs font-bold uppercase tracking-wider text-emerald-400">
+                      Cambridge IGCSE Learning Objectives
+                    </div>
+                    {module.objectives.map((lo) => (
+                      <div
+                        key={lo.code}
+                        className="p-2.5 rounded-xl bg-slate-950/50 border border-slate-700/50 flex items-start gap-2.5"
+                      >
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
+                            lo.tier === 'Extended'
+                              ? 'bg-purple-500/20 text-purple-300'
+                              : 'bg-sky-500/20 text-sky-300'
+                          }`}
+                        >
+                          {lo.tier}
+                        </span>
+                        <div>
+                          <span className="font-mono-tech text-[11px] text-slate-400 mr-1.5">
+                            [{lo.code}]
+                          </span>
+                          <span className="text-xs text-slate-200">{lo.text}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {activeTab === 'synapses' && (
+                <div className="space-y-3">
+                  <div className="glass-card rounded-2xl p-4">
+                    <div className="text-xs font-bold uppercase tracking-wider text-purple-300 flex items-center gap-1.5 mb-1">
+                      <Link2 className="w-4 h-4" /> Cross-Disciplinary Synapse Bridges
+                    </div>
+                    <p className="text-xs text-slate-400">
+                      Complete connected modules in Biology, Chemistry, and Physics to light up Resonance Insight Lenses (+15% XP each).
+                    </p>
+                  </div>
+
+                  {links.map((link) => {
+                    const otherId = link.fromId === module.id ? link.toId : link.fromId;
+                    const other = getModuleById(otherId);
+                    const unlocked = completedModules.includes(otherId);
+                    return (
+                      <div
+                        key={link.id}
+                        className={`glass-card rounded-2xl p-4 border transition ${
+                          unlocked ? 'border-amber-400/50 bg-amber-500/10' : 'border-slate-700/60'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2 mb-1.5">
+                          <span className="text-xs font-bold text-white">{link.title}</span>
+                          <span
+                            className={`text-[10px] font-mono-tech px-2 py-0.5 rounded-full ${
+                              unlocked
+                                ? 'bg-amber-400/20 text-amber-300'
+                                : 'bg-slate-800 text-slate-400'
+                            }`}
+                          >
+                            {unlocked ? 'Resonance Active ✓' : `Link: ${otherId}`}
+                          </span>
+                        </div>
+                        <p className="text-xs text-sky-300 mb-1">{link.sharedMechanism}</p>
+                        <p className="text-[11px] text-slate-300 leading-relaxed mb-3">
+                          {link.everydayExample}
+                        </p>
+                        {other && (
+                          <button
+                            onClick={() => onJumpToModule(other.id)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-sky-500/20 border border-slate-600 text-xs font-medium text-sky-200 cursor-pointer"
+                          >
+                            <span>
+                              Explore {other.id}: {other.title}
+                            </span>
+                            <ArrowRight className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

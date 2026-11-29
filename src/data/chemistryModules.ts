@@ -1,0 +1,718 @@
+import { ScienceModule } from '../types/science';
+
+export const CHEMISTRY_MODULES: ScienceModule[] = [
+  {
+    id: 'C01',
+    code: 'IGCSE Chem 0620-01',
+    discipline: 'chemistry',
+    districtId: 'kitchen',
+    title: 'States of Matter & Diffusion',
+    questTitle: 'The Espresso Steamer & Cinnamon Race',
+    npcName: 'Chef Mateo Silva',
+    npcRole: 'Culinary Scientist',
+    everydayScenario:
+      'Why does steam stay at 100 °C while boiling inside the café kettle, and why does light ammonia aroma reach the counter faster than heavy HCl vapour?',
+    questBrief:
+      'Calibrate the café thermal vessel to observe solid → liquid → gas heating plateaus and balance gas molecular mass vs temperature in the diffusion tube.',
+    keyEquations: [
+      'KE_avg ∝ T (Kelvin)',
+      'Diffusion rate ∝ 1 / √M_r (lighter particles diffuse faster)',
+    ],
+    objectives: [
+      { code: '1.1.1', tier: 'Core', text: 'Describe particle arrangement, separation and motion in solids, liquids and gases.' },
+      { code: '1.1.3', tier: 'Core', text: 'Explain melting, boiling, evaporation and condensation via kinetic particle theory.' },
+      { code: '1.2.2', tier: 'Extended', text: 'Explain how relative molecular mass (Mr) and temperature govern rate of gas diffusion (NH₃ + HCl → NH₄Cl).' },
+    ],
+    controls: [
+      { id: 'heatInput', label: 'Thermal Energy Added', unit: 'kJ', min: 0, max: 100, step: 2, defaultValue: 18 },
+      { id: 'molMass', label: 'Gas Relative Mass (Mr)', unit: 'g/mol', min: 4, max: 72, step: 2, defaultValue: 56 },
+    ],
+    missionGoalDescription: 'Heat the sample fully into gas (> 82 kJ) AND choose a light gas (Mr ≤ 20 g/mol) for rapid diffusion (> 75% rate).',
+    quiz: [
+      {
+        tier: 'Core',
+        question: 'During boiling at 100 °C, why does the thermometer reading stay flat even though the heater stays on?',
+        options: [
+          'The heater stops transferring energy',
+          'Energy is used to overcome intermolecular forces rather than raise average kinetic energy',
+          'Water molecules shrink in mass',
+          'Heat escapes only by radiation',
+        ],
+        correctIndex: 1,
+        explanation: 'At the boiling plateau, supplied thermal energy breaks intermolecular attractions between liquid particles, increasing potential rather than kinetic energy.',
+      },
+      {
+        tier: 'Extended',
+        question: 'In a tube with NH₃ (Mr = 17) at one end and HCl (Mr = 36.5) at the other, where does the white NH₄Cl smoke ring form?',
+        options: [
+          'Exactly in the middle',
+          'Closer to the HCl end because lighter NH₃ molecules diffuse faster',
+          'Closer to the NH₃ end because HCl is heavier',
+          'It never forms without a catalyst',
+        ],
+        correctIndex: 1,
+        explanation: 'Lower Mr means NH₃ particles move faster at the same temperature and travel further before colliding with HCl.',
+      },
+    ],
+    worldOffset: [-4, -5],
+  },
+  {
+    id: 'C02',
+    code: 'IGCSE Chem 0620-02',
+    discipline: 'chemistry',
+    districtId: 'foundry',
+    title: 'Atoms, Bonding & Giant Structures',
+    questTitle: 'Drill Bit, Graphite Brush & Salt Circuit',
+    npcName: 'Eng. Kenji Takahashi',
+    npcRole: 'Materials Chemist',
+    everydayScenario:
+      'Why does a diamond drill bit cut glass, graphite lubricate electric motor brushes and conduct, while table salt conducts only when molten or dissolved?',
+    questBrief:
+      'Inspect 3D atomic lattices (Ionic NaCl, Diamond, Graphite, Metallic Cu) and test temperature/state until you achieve high electrical conductivity using mobile delocalised electrons or ions.',
+    keyEquations: [
+      'Mass number A = protons + neutrons',
+      'Isotopes: same Z (chemical properties), different N',
+    ],
+    objectives: [
+      { code: '2.2', tier: 'Core', text: 'Define proton number, mass number and isotopes with identical chemical properties.' },
+      { code: '2.4', tier: 'Core', text: 'Describe ionic bonding between metals and non-metals and covalent sharing between non-metals.' },
+      { code: '2.5–2.7', tier: 'Extended', text: 'Relate properties of giant ionic lattices, diamond, graphite (delocalised e⁻ layers) and metallic bonding to structure.' },
+    ],
+    controls: [
+      {
+        id: 'latticeType',
+        label: 'Material Lattice',
+        unit: '',
+        min: 0,
+        max: 3,
+        step: 1,
+        defaultValue: 0,
+        options: [
+          { label: 'Ionic NaCl', value: 0 },
+          { label: 'Diamond', value: 1 },
+          { label: 'Graphite', value: 2 },
+          { label: 'Metallic Cu', value: 3 },
+        ],
+      },
+      { id: 'tempC', label: 'Sample Temperature', unit: '°C', min: 25, max: 900, step: 25, defaultValue: 25 },
+    ],
+    missionGoalDescription: 'Select an Ionic lattice and melt it (≥ 801 °C) OR choose a lattice with delocalised electrons so conductivity exceeds 80 S/m.',
+    quiz: [
+      {
+        tier: 'Core',
+        question: 'Why do solid ionic crystals like NaCl NOT conduct electricity at room temperature?',
+        options: [
+          'They contain no charged particles',
+          'Ions are fixed in a rigid giant lattice and cannot move',
+          'Electrons are destroyed during bonding',
+          'Covalent bonds block current',
+        ],
+        correctIndex: 1,
+        explanation: 'Ionic solids have ions locked in position; melting or dissolving frees the ions to migrate and carry charge.',
+      },
+      {
+        tier: 'Extended',
+        question: 'Why can graphite conduct electricity and act as a lubricant whereas diamond cannot?',
+        options: [
+          'Graphite has ionic bonds between carbon atoms',
+          'Each carbon in graphite forms 3 covalent bonds leaving 1 delocalised electron per atom and weak forces between flat layers',
+          'Diamond contains impurities that insulate',
+          'Graphite has metallic copper atoms inside',
+        ],
+        correctIndex: 1,
+        explanation: 'Graphite’s 3-bonded layers leave delocalised electrons free to move along planes, and layers slide past each other easily.',
+      },
+    ],
+    worldOffset: [-6, -2],
+  },
+  {
+    id: 'C03',
+    code: 'IGCSE Chem 0620-03',
+    discipline: 'chemistry',
+    districtId: 'foundry',
+    title: 'Stoichiometry & The Mole',
+    questTitle: 'Precision Airbag Inflation Calibrator',
+    npcName: 'Eng. Kenji Takahashi',
+    npcRole: 'Safety Systems Chemist',
+    everydayScenario:
+      'Car airbags rely on sodium azide (2NaN₃ → 2Na + 3N₂) inflating to an exact 60–72 dm³ nitrogen cushion in milliseconds—too little fails protection, too much bursts!',
+    questBrief:
+      'Use n = m / Mr and molar gas volume (24 dm³/mol at r.t.p.) to dose exact NaN₃ mass and purity so the gas syringe inflates squarely into the 60–72 dm³ safety zone.',
+    keyEquations: [
+      'n = m / M_r   |   V_gas = n × 24 dm³ (at r.t.p.)',
+      '2 NaN₃ (s) → 2 Na (s) + 3 N₂ (g)',
+    ],
+    objectives: [
+      { code: '3.1–3.2', tier: 'Core', text: 'Write balanced symbol equations and calculate relative molecular/formula mass (Mr).' },
+      { code: '3.3.1', tier: 'Extended', text: 'Use the mole (6.02×10²³ particles), molar gas volume 24 dm³/mol, and limiting reactants in reacting-mass problems.' },
+      { code: '3.3.6', tier: 'Extended', text: 'Calculate percentage yield, percentage purity and solution concentration (mol/dm³).' },
+    ],
+    controls: [
+      { id: 'massAzide', label: 'NaN₃ Charge Mass (Mr=65)', unit: 'g', min: 30, max: 200, step: 5, defaultValue: 40 },
+      { id: 'purityPct', label: 'Sample Purity', unit: '%', min: 50, max: 100, step: 5, defaultValue: 75 },
+    ],
+    missionGoalDescription: 'Inflate the airbag gas volume strictly into the safe 60.0–72.0 dm³ cushion window at r.t.p.',
+    quiz: [
+      {
+        tier: 'Core',
+        question: 'What is the relative formula mass (Mr) of NaN₃ (Ar: Na = 23, N = 14)?',
+        options: ['37', '51', '65', '79'],
+        correctIndex: 2,
+        explanation: '23 + (3 × 14) = 23 + 42 = 65.',
+      },
+      {
+        tier: 'Extended',
+        question: '2 moles of NaN₃ decompose via 2NaN₃ → 2Na + 3N₂. What volume of N₂ gas forms at r.t.p.?',
+        options: ['24 dm³', '48 dm³', '72 dm³', '36 dm³'],
+        correctIndex: 2,
+        explanation: '2 mol NaN₃ yields 3 mol N₂; 3 × 24 dm³/mol = 72 dm³.',
+      },
+    ],
+    worldOffset: [0, -6],
+  },
+  {
+    id: 'C04',
+    code: 'IGCSE Chem 0620-04',
+    discipline: 'chemistry',
+    districtId: 'foundry',
+    title: 'Electrochemistry & Hydrogen Fuel Cells',
+    questTitle: 'Harbor Bike Chrome-Plating & Ferry Cell',
+    npcName: 'Eng. Kenji Takahashi',
+    npcRole: 'Electrochemistry Lead',
+    everydayScenario:
+      'Coastal sea spray rusts bike parts unless electroplated with copper/nickel, while the Veridia Ferry replaces diesel with a clean hydrogen–oxygen fuel cell.',
+    questBrief:
+      'Select aqueous CuSO₄ electrolyte with copper electrodes and tune current + duration to deposit a uniform protective copper layer on the cathode without overheating.',
+    keyEquations: [
+      'Cathode (reduction): Cu²⁺(aq) + 2e⁻ → Cu(s)',
+      'Fuel cell overall: 2H₂(g) + O₂(g) → 2H₂O(l)',
+    ],
+    objectives: [
+      { code: '4.1.1', tier: 'Core', text: 'Identify anode (+), cathode (−) and predict products of molten and aqueous electrolysis.' },
+      { code: '4.1.6', tier: 'Extended', text: 'Write ionic half-equations for oxidation at anode and reduction at cathode (OIL RIG).' },
+      { code: '4.2', tier: 'Core', text: 'Explain how hydrogen–oxygen fuel cells produce electricity with water as the only chemical product.' },
+    ],
+    controls: [
+      {
+        id: 'electrolyteMode',
+        label: 'Cell Setup',
+        unit: '',
+        min: 0,
+        max: 2,
+        step: 1,
+        defaultValue: 0,
+        options: [
+          { label: 'Brine NaCl(aq)', value: 0 },
+          { label: 'CuSO₄ (Copper Electrodes)', value: 1 },
+          { label: 'H₂–O₂ Fuel Cell', value: 2 },
+        ],
+      },
+      { id: 'currentA', label: 'DC Current', unit: 'A', min: 0.5, max: 6.0, step: 0.5, defaultValue: 1.0 },
+      { id: 'minutes', label: 'Run Time', unit: 'min', min: 2, max: 30, step: 2, defaultValue: 4 },
+    ],
+    missionGoalDescription: 'Use CuSO₄ with Copper electrodes to plate 1.20–2.40 g of smooth copper onto the cathode (keep current ≤ 4.0 A to avoid flaking).',
+    quiz: [
+      {
+        tier: 'Core',
+        question: 'During electroplating of an iron handlebar with copper, which electrode must the iron handlebar be?',
+        options: [
+          'The positive anode',
+          'The negative cathode so Cu²⁺ ions gain electrons on its surface',
+          'Suspended disconnected in the middle',
+          'Inside the power supply',
+        ],
+        correctIndex: 1,
+        explanation: 'Positive metal cations (Cu²⁺) migrate to the negative cathode where they are reduced to solid copper metal.',
+      },
+      {
+        tier: 'Extended',
+        question: 'Which ionic half-equation correctly describes copper reduction at the cathode?',
+        options: [
+          'Cu(s) → Cu²⁺(aq) + 2e⁻',
+          'Cu²⁺(aq) + 2e⁻ → Cu(s)',
+          '2H⁺ + 2e⁻ → H₂',
+          '4OH⁻ → O₂ + 2H₂O + 4e⁻',
+        ],
+        correctIndex: 1,
+        explanation: 'Reduction Is Gain of electrons (OIL RIG): Cu²⁺ gains 2 electrons to form neutral Cu atoms.',
+      },
+    ],
+    worldOffset: [-5, 4],
+  },
+  {
+    id: 'C05',
+    code: 'IGCSE Chem 0620-05',
+    discipline: 'chemistry',
+    districtId: 'kitchen',
+    title: 'Chemical Energetics & Bond Energy',
+    questTitle: 'Self-Heating Soup vs Sports Ice Pack',
+    npcName: 'Chef Mateo Silva',
+    npcRole: 'Culinary Scientist',
+    everydayScenario:
+      'Mountain hikers snap a self-heating meal pouch (exothermic CaO + H₂O), whereas sprinters snap an instant cold pack (endothermic NH₄NO₃ dissolving).',
+    questBrief:
+      'Adjust bond breaking (endothermic) vs bond forming (exothermic) energy and catalyst activation barrier to engineer a safe exothermic hot-pack releasing ΔH between −40 and −75 kJ/mol.',
+    keyEquations: [
+      'ΔH = Σ(Bonds Broken) − Σ(Bonds Formed)',
+      'Exothermic: ΔH < 0 (surrounding temperature rises)',
+    ],
+    objectives: [
+      { code: '5.1.1', tier: 'Core', text: 'Distinguish exothermic (heat released, ΔH < 0) and endothermic (heat absorbed, ΔH > 0) reactions.' },
+      { code: '5.1.3', tier: 'Extended', text: 'Draw and interpret reaction pathway diagrams showing Ea and ΔH.' },
+      { code: '5.1.5', tier: 'Extended', text: 'Calculate enthalpy change ΔH from bond energies (broken − formed).' },
+    ],
+    controls: [
+      { id: 'bondsBroken', label: 'Σ Bonds Broken (In)', unit: 'kJ/mol', min: 200, max: 600, step: 10, defaultValue: 480 },
+      { id: 'bondsFormed', label: 'Σ Bonds Formed (Out)', unit: 'kJ/mol', min: 200, max: 650, step: 10, defaultValue: 430 },
+      { id: 'catalystEa', label: 'Catalyst Ea Reduction', unit: '%', min: 0, max: 50, step: 5, defaultValue: 0 },
+    ],
+    missionGoalDescription: 'Engineer an exothermic heat-pack with ΔH between −75 and −40 kJ/mol and lower Activation Energy Ea with ≥ 25% catalyst boost.',
+    quiz: [
+      {
+        tier: 'Core',
+        question: 'In an endothermic reaction such as an instant cold pack, what happens to the temperature of the surrounding water?',
+        options: [
+          'It rises rapidly',
+          'It falls because thermal energy is taken in from the surroundings',
+          'It always stays constant',
+          'It boils immediately',
+        ],
+        correctIndex: 1,
+        explanation: 'Endothermic reactions absorb thermal energy from the solution/surroundings, causing measured temperature to drop.',
+      },
+      {
+        tier: 'Extended',
+        question: 'If Σ(bonds broken) = 436 kJ/mol and Σ(bonds formed) = 496 kJ/mol, what is ΔH?',
+        options: ['+60 kJ/mol (endothermic)', '−60 kJ/mol (exothermic)', '+932 kJ/mol', '−932 kJ/mol'],
+        correctIndex: 1,
+        explanation: 'ΔH = 436 − 496 = −60 kJ/mol; more energy is released forming new bonds than required to break old ones.',
+      },
+    ],
+    worldOffset: [5, 3],
+  },
+  {
+    id: 'C06',
+    code: 'IGCSE Chem 0620-06',
+    discipline: 'chemistry',
+    districtId: 'conservatory',
+    title: 'Rates, Equilibrium & Redox',
+    questTitle: 'Greenhouse Fertiliser Haber Reactor',
+    npcName: 'Dr. Linnea Vance',
+    npcRole: 'Systems Ecologist',
+    everydayScenario:
+      'Fertiliser synthesis (N₂ + 3H₂ ⇌ 2NH₃, ΔH = −92 kJ/mol) and car catalytic converters both balance collision frequency against Le Chatelier equilibrium yield.',
+    questBrief:
+      'Tune temperature, pressure, and iron catalyst inside the dynamic Haber chamber to push NH₃ yield ≥ 30% while keeping reaction rate fast enough for production.',
+    keyEquations: [
+      'N₂(g) + 3H₂(g) ⇌ 2NH₃(g)   (ΔH = −92 kJ/mol)',
+      'Rate ∝ successful collision frequency ≥ E_a',
+    ],
+    objectives: [
+      { code: '6.2', tier: 'Core', text: 'Explain how concentration, pressure, surface area, temperature and catalysts alter reaction rate via collision theory.' },
+      { code: '6.3', tier: 'Extended', text: 'Apply Le Chatelier’s principle to reversible reactions (Haber process & Contact process compromise conditions).' },
+      { code: '6.4', tier: 'Extended', text: 'Identify oxidation and reduction via oxygen transfer, electron loss/gain and oxidation number changes.' },
+    ],
+    controls: [
+      { id: 'tempC', label: 'Reactor Temperature', unit: '°C', min: 200, max: 650, step: 25, defaultValue: 625 },
+      { id: 'pressureAtm', label: 'Pressure', unit: 'atm', min: 20, max: 300, step: 20, defaultValue: 40 },
+      { id: 'catalystOn', label: 'Iron Catalyst Bed', unit: '', min: 0, max: 1, step: 1, defaultValue: 0, options: [{ label: 'Off', value: 0 }, { label: 'Active Fe', value: 1 }] },
+    ],
+    missionGoalDescription: 'Find the industrial compromise: achieve NH₃ yield ≥ 30% AND reaction rate index ≥ 65% simultaneously.',
+    quiz: [
+      {
+        tier: 'Core',
+        question: 'Why does crushing marble chips into powder speed up their reaction with hydrochloric acid?',
+        options: [
+          'Powder raises temperature',
+          'Greater surface area exposes more particles to frequent collisions per second',
+          'Powder increases activation energy',
+          'It turns CaCO₃ into a catalyst',
+        ],
+        correctIndex: 1,
+        explanation: 'Larger exposed surface area increases the frequency of collisions between acid particles and CaCO₃.',
+      },
+      {
+        tier: 'Extended',
+        question: 'In N₂ + 3H₂ ⇌ 2NH₃ (exothermic forward), why is 450 °C used instead of 150 °C?',
+        options: [
+          'Higher temperature increases NH₃ equilibrium yield',
+          'At 150 °C the rate is far too slow even though equilibrium yield would be higher',
+          'Iron melts at 150 °C',
+          'Pressure drops at low temperature',
+        ],
+        correctIndex: 1,
+        explanation: '450 °C is a compromise: fast enough kinetic collision rate with Fe catalyst while still keeping reasonable equilibrium yield.',
+      },
+    ],
+    worldOffset: [-4, 6],
+  },
+  {
+    id: 'C07',
+    code: 'IGCSE Chem 0620-07',
+    discipline: 'chemistry',
+    districtId: 'kitchen',
+    title: 'Acids, Bases, Salts & Titration',
+    questTitle: 'Kettle Descaling & Precision Titration',
+    npcName: 'Chef Mateo Silva',
+    npcRole: 'Culinary Scientist',
+    everydayScenario:
+      'Hard harbor water crusts café kettles with basic CaCO₃ limescale, while antacids neutralise stomach HCl. Chemists measure exact acidity using burette titration.',
+    questBrief:
+      'Dispense NaOH from the 3D burette into 25.0 cm³ of 0.10 mol/dm³ HCl with phenolphthalein indicator until you hit the exact neutral equivalence point (pH 6.5–7.5).',
+    keyEquations: [
+      'H⁺(aq) + OH⁻(aq) → H₂O(l)',
+      'Acid + Carbonate → Salt + Water + Carbon Dioxide',
+    ],
+    objectives: [
+      { code: '7.1', tier: 'Core', text: 'Define acids as proton (H⁺) donors and bases as proton acceptors; classify pH via universal indicator.' },
+      { code: '7.2', tier: 'Core', text: 'Classify acidic, basic and amphoteric oxides (Al₂O₃, ZnO).' },
+      { code: '7.3', tier: 'Extended', text: 'Describe preparation of soluble salts via titration and insoluble salts via precipitation.' },
+    ],
+    controls: [
+      { id: 'naohVol', label: 'Burette NaOH Added', unit: 'cm³', min: 0, max: 50, step: 0.5, defaultValue: 5.0 },
+      { id: 'acidStrength', label: 'HCl Concentration', unit: 'mol/dm³', min: 0.08, max: 0.14, step: 0.02, defaultValue: 0.10 },
+    ],
+    missionGoalDescription: 'Stop the burette right at neutralisation equivalence so flask pH lands between 6.5 and 7.5.',
+    quiz: [
+      {
+        tier: 'Core',
+        question: 'Which ionic equation represents EVERY neutralisation between a strong acid and an alkali?',
+        options: [
+          'Na⁺ + Cl⁻ → NaCl',
+          'H⁺(aq) + OH⁻(aq) → H₂O(l)',
+          '2H⁺ + CO₃²⁻ → H₂O + CO₂',
+          'H₂ + O₂ → H₂O',
+        ],
+        correctIndex: 1,
+        explanation: 'Hydrogen ions from the acid combine with hydroxide ions from the alkali to form neutral water.',
+      },
+      {
+        tier: 'Extended',
+        question: 'Which oxide reacts with BOTH hydrochloric acid and aqueous sodium hydroxide?',
+        options: ['Carbon dioxide (CO₂)', 'Calcium oxide (CaO)', 'Aluminium oxide (Al₂O₃)', 'Sulfur dioxide (SO₂)'],
+        correctIndex: 2,
+        explanation: 'Al₂O₃ (and ZnO) are amphoteric oxides, behaving as both a base with acids and an acid with alkalis.',
+      },
+    ],
+    worldOffset: [-5, 5],
+  },
+  {
+    id: 'C08',
+    code: 'IGCSE Chem 0620-08',
+    discipline: 'chemistry',
+    districtId: 'foundry',
+    title: 'The Periodic Table & Trends',
+    questTitle: 'Harbor Neon Signs & Alkali Trough',
+    npcName: 'Eng. Kenji Takahashi',
+    npcRole: 'Materials Chemist',
+    everydayScenario:
+      'Harbor neon signs glow using inert Group VIII noble gases (full outer shells), while Group I alkali metals fizz ever more violently down the group on contact with water.',
+    questBrief:
+      'Test Group I metals (Li, Na, K) in the water trough and Group VII halogens (Cl₂, Br₂, I₂) to match reactivity trends and safely generate a potassium lilac reaction.',
+    keyEquations: [
+      '2 M(s) + 2 H₂O(l) → 2 MOH(aq) + H₂(g)',
+      'Cl₂(aq) + 2 KBr(aq) → 2 KCl(aq) + Br₂(aq)',
+    ],
+    objectives: [
+      { code: '8.1', tier: 'Core', text: 'Relate group number to outer-shell electrons and period number to electron shells.' },
+      { code: '8.2–8.3', tier: 'Core', text: 'Describe trends down Group I (alkali metals) and Group VII (halogens, displacement reactions).' },
+      { code: '8.4–8.5', tier: 'Extended', text: 'Explain transition element properties (coloured compounds, variable oxidation states, catalysts) and Group VIII inertness.' },
+    ],
+    controls: [
+      {
+        id: 'group1Metal',
+        label: 'Alkali Metal Sample',
+        unit: '',
+        min: 0,
+        max: 2,
+        step: 1,
+        defaultValue: 0,
+        options: [
+          { label: 'Lithium (Li)', value: 0 },
+          { label: 'Sodium (Na)', value: 1 },
+          { label: 'Potassium (K)', value: 2 },
+        ],
+      },
+      {
+        id: 'halogenPair',
+        label: 'Halogen + Halide Test',
+        unit: '',
+        min: 0,
+        max: 2,
+        step: 1,
+        defaultValue: 0,
+        options: [
+          { label: 'I₂ + KCl (No Reaction)', value: 0 },
+          { label: 'Br₂ + KI (Displaces I₂)', value: 1 },
+          { label: 'Cl₂ + KBr (Displaces Br₂)', value: 2 },
+        ],
+      },
+    ],
+    missionGoalDescription: 'Demonstrate peak Group I reactivity (Potassium lilac flame) AND trigger an active Group VII halogen displacement reaction.',
+    quiz: [
+      {
+        tier: 'Core',
+        question: 'Why does potassium react much more vigorously with water than lithium?',
+        options: [
+          'Potassium has fewer protons',
+          'Potassium’s outer electron is further from the nucleus with greater shielding, so it is lost more easily',
+          'Lithium is a non-metal',
+          'Potassium absorbs water molecules',
+        ],
+        correctIndex: 1,
+        explanation: 'Down Group I, atomic radius and inner-shell shielding increase, weakening nuclear attraction on the single outer electron.',
+      },
+      {
+        tier: 'Extended',
+        question: 'Why does reactivity DECREASE down Group VII (Cl₂ → Br₂ → I₂)?',
+        options: [
+          'Larger atoms find it harder to attract an incoming electron into their outer shell',
+          'Halogens lose electrons more slowly',
+          'Iodine has a full outer shell',
+          'Chlorine has more electron shells than iodine',
+        ],
+        correctIndex: 0,
+        explanation: 'Halogens react by gaining 1 electron; increased distance and shielding down the group weaken attraction for that electron.',
+      },
+    ],
+    worldOffset: [5, -4],
+  },
+  {
+    id: 'C09',
+    code: 'IGCSE Chem 0620-09',
+    discipline: 'chemistry',
+    districtId: 'foundry',
+    title: 'Metals, Extraction & Corrosion',
+    questTitle: 'Save the Veridia Ferry Steel Hull',
+    npcName: 'Eng. Kenji Takahashi',
+    npcRole: 'Marine Corrosion Specialist',
+    everydayScenario:
+      'Seawater accelerates rusting of iron ferry hulls unless sacrificial zinc blocks are bolted on—while copper blocks actually worsen iron corrosion!',
+    questBrief:
+      'Select the right sacrificial anode metal and alloy strengthening composition so the steel ferry hull drops corrosion rate below 0.05 mm/yr while maintaining high shear strength.',
+    keyEquations: [
+      'Sacrificial anode: Zn(s) → Zn²⁺(aq) + 2e⁻ (more reactive than Fe)',
+      'Blast furnace: Fe₂O₃ + 3CO → 2Fe + 3CO₂',
+    ],
+    objectives: [
+      { code: '9.1–9.3', tier: 'Core', text: 'Relate metallic properties and alloys (distorted layers resist sliding) to everyday uses.' },
+      { code: '9.4', tier: 'Extended', text: 'Use the reactivity series (K, Na, Ca, Mg, Al, C, Zn, Fe, H, Cu, Ag, Au) to predict displacement and extraction methods.' },
+      { code: '9.5–9.6', tier: 'Extended', text: 'Explain rust prevention (barrier, galvanising, sacrificial protection) and Blast Furnace / Hall-Héroult extraction.' },
+    ],
+    controls: [
+      {
+        id: 'anodeMetal',
+        label: 'Hull Anode Block',
+        unit: '',
+        min: 0,
+        max: 2,
+        step: 1,
+        defaultValue: 0,
+        options: [
+          { label: 'Copper (Cu)', value: 0 },
+          { label: 'Iron Control (None)', value: 1 },
+          { label: 'Zinc (Zn)', value: 2 },
+        ],
+      },
+      { id: 'carbonPct', label: 'Steel Carbon Alloying', unit: '%', min: 0.0, max: 1.5, step: 0.25, defaultValue: 0.0 },
+    ],
+    missionGoalDescription: 'Attach a more reactive sacrificial metal (Zn) to cut hull rusting < 0.05 mm/yr AND alloy steel (0.5–1.0% C) for strength ≥ 80%.',
+    quiz: [
+      {
+        tier: 'Core',
+        question: 'Why is steel (iron + carbon) harder than pure iron?',
+        options: [
+          'Carbon atoms form covalent diamond crystals inside',
+          'Different-sized carbon atoms distort the regular metal ion layers so layers cannot slide easily',
+          'Pure iron is non-metallic',
+          'Carbon removes all delocalised electrons',
+        ],
+        correctIndex: 1,
+        explanation: 'Disrupting the uniform atomic planes prevents layers of positive ions from sliding over each other under force.',
+      },
+      {
+        tier: 'Extended',
+        question: 'Why is aluminium extracted by electrolysis of molten Al₂O₃ in cryolite rather than reduction with carbon?',
+        options: [
+          'Aluminium is more reactive than carbon, so carbon cannot displace it from its oxide',
+          'Cryolite is cheaper than coal',
+          'Aluminium oxide does not contain oxygen',
+          'Carbon only reacts with copper',
+        ],
+        correctIndex: 0,
+        explanation: 'Metals above carbon in the reactivity series require electrolysis; cryolite lowers the melting point of Al₂O₃ to save energy.',
+      },
+    ],
+    worldOffset: [4, 5],
+  },
+  {
+    id: 'C10',
+    code: 'IGCSE Chem 0620-10',
+    discipline: 'chemistry',
+    districtId: 'conservatory',
+    title: 'Chemistry of the Environment',
+    questTitle: 'Clean Water Plant & Greenhouse Balance',
+    npcName: 'Dr. Linnea Vance',
+    npcRole: 'Environmental Chemist',
+    everydayScenario:
+      'Veridia’s waterworks filters river silt, adsorbs odours with carbon, and chlorinates microbes, while atmospheric CO₂ and CH₄ absorb outgoing thermal radiation.',
+    questBrief:
+      'Operate the 4-stage municipal treatment cascade (screening, sedimentation, activated carbon, chlorination) to achieve 100% potable purity while curbing CO₂ emissions.',
+    keyEquations: [
+      'Test for water: CuSO₄ (white) + 5H₂O → CuSO₄·5H₂O (blue)',
+      'Air composition: 78% N₂, 21% O₂, ~0.9% Ar, ~0.04% CO₂',
+    ],
+    objectives: [
+      { code: '10.1', tier: 'Core', text: 'Describe chemical tests for water (anhydrous CuSO₄ / CoCl₂) and stages of water treatment (sedimentation, filtration, carbon, chlorination).' },
+      { code: '10.2', tier: 'Core', text: 'Identify NPK fertilisers and air pollutants (CO, SO₂, NOₓ, particulates) with their mitigation.' },
+      { code: '10.3', tier: 'Extended', text: 'Explain how greenhouse gases (CO₂, CH₄) absorb and re-emit thermal energy radiated from Earth’s surface.' },
+    ],
+    controls: [
+      { id: 'carbonFilter', label: 'Activated Carbon & Sand Bed', unit: '%', min: 0, max: 100, step: 10, defaultValue: 20 },
+      { id: 'chlorineDose', label: 'Chlorination Dose', unit: 'mg/L', min: 0.0, max: 4.0, step: 0.5, defaultValue: 0.0 },
+      { id: 'ghgIndex', label: 'Fossil CO₂ + CH₄ Load', unit: 'ppm eq', min: 280, max: 600, step: 20, defaultValue: 520 },
+    ],
+    missionGoalDescription: 'Reach ≥ 95% drinking water safety (carbon bed ≥ 80% + safe Cl₂ 1.0–2.5 mg/L) AND bring greenhouse load ≤ 360 ppm eq.',
+    quiz: [
+      {
+        tier: 'Core',
+        question: 'Which colour change confirms the presence of water using anhydrous copper(II) sulfate?',
+        options: ['Blue to pink', 'White to blue', 'Green to black', 'Yellow to orange'],
+        correctIndex: 1,
+        explanation: 'Anhydrous CuSO₄ is white and turns bright blue upon hydration; dry CoCl₂ turns from blue to pink.',
+      },
+      {
+        tier: 'Extended',
+        question: 'How do greenhouse gases such as CO₂ and CH₄ warm the lower atmosphere?',
+        options: [
+          'They block incoming UV radiation completely',
+          'They absorb long-wavelength infrared radiation emitted by Earth and re-emit thermal energy in all directions',
+          'They react exothermically with nitrogen',
+          'They reflect visible sunlight upward',
+        ],
+        correctIndex: 1,
+        explanation: 'Greenhouse gases transmit short-wave sunlight in, then absorb outgoing IR radiation from the warm Earth surface.',
+      },
+    ],
+    worldOffset: [5, -4],
+  },
+  {
+    id: 'C11',
+    code: 'IGCSE Chem 0620-11',
+    discipline: 'chemistry',
+    districtId: 'foundry',
+    title: 'Organic Chemistry & Polymers',
+    questTitle: 'Refinery Tower, Cracking & Bio-Plastics',
+    npcName: 'Eng. Kenji Takahashi',
+    npcRole: 'Organic Process Engineer',
+    everydayScenario:
+      'Crude oil separates by boiling point into LPG, petrol, jet kerosene, diesel, and bitumen; heavy fractions are cracked into reactive alkenes to make poly(ethene) bags.',
+    questBrief:
+      'Crack long-chain alkanes at optimal catalytic temperature and adjust draw-off tray height to maximise useful petrol/ethene monomer yield without coking.',
+    keyEquations: [
+      'Alkanes: C_n H_{2n+2}   |   Alkenes: C_n H_{2n} (C=C bond)',
+      'Cracking: C₁₀H₂₂ → C₈H₁₈ + C₂H₄ (decolourises Br₂ water)',
+    ],
+    objectives: [
+      { code: '11.1–11.3', tier: 'Core', text: 'Describe fractional distillation of petroleum by boiling point and homologous series (alkanes, alkenes, alcohols, carboxylic acids).' },
+      { code: '11.4–11.6', tier: 'Extended', text: 'Distinguish saturated alkanes from unsaturated alkenes via aqueous bromine, and write cracking + esterification equations.' },
+      { code: '11.8', tier: 'Extended', text: 'Distinguish addition polymerisation (poly(ethene)) from condensation polymerisation (nylon/PET, proteins).' },
+    ],
+    controls: [
+      { id: 'trayHeight', label: 'Column Draw-Off Height', unit: 'level', min: 1, max: 6, step: 1, defaultValue: 1 },
+      { id: 'crackTempC', label: 'Catalytic Cracker Temp', unit: '°C', min: 300, max: 800, step: 50, defaultValue: 350 },
+    ],
+    missionGoalDescription: 'Set fractionating draw-off to petrol/naphtha zone (level 4–5) and crack at 550–650 °C for ≥ 82% useful alkene/fuel yield.',
+    quiz: [
+      {
+        tier: 'Core',
+        question: 'How do petroleum fractions separate inside a fractionating column?',
+        options: [
+          'By density in a centrifuge',
+          'By differences in boiling point along a temperature gradient (hottest at bottom, coolest at top)',
+          'By magnetic attraction',
+          'By dissolving in water',
+        ],
+        correctIndex: 1,
+        explanation: 'Shorter hydrocarbons have weaker intermolecular forces, lower boiling points, and condense higher up the cooler column.',
+      },
+      {
+        tier: 'Extended',
+        question: 'What happens when ethene gas (C₂H₄) is shaken with orange aqueous bromine?',
+        options: [
+          'No change remains orange',
+          'Rapidly turns colourless as bromine adds across the C=C double bond',
+          'Turns bright purple',
+          'Forms hydrogen gas',
+        ],
+        correctIndex: 1,
+        explanation: 'Unsaturated alkenes undergo addition reactions with Br₂(aq), decolourising it from orange-brown to colourless.',
+      },
+    ],
+    worldOffset: [5, 0],
+  },
+  {
+    id: 'C12',
+    code: 'IGCSE Chem 0620-12',
+    discipline: 'chemistry',
+    districtId: 'kitchen',
+    title: 'Experimental Analysis & Chromatography',
+    questTitle: 'Street-Market Candy Dye & Ion Detective',
+    npcName: 'Chef Mateo Silva',
+    npcRole: 'Food Safety Inspector',
+    everydayScenario:
+      'A street-market sweet stall may have used a banned food dye (Rf = 0.72) or copper-contaminated glaze! Paper chromatography and flame tests reveal the truth.',
+    questBrief:
+      'Advance the chromatography solvent front without overflowing the paper, calculate Rf = d_spot / d_solvent, and run the Bunsen flame test to identify the suspect cation.',
+    keyEquations: [
+      'R_f = distance travelled by spot / distance travelled by solvent front',
+      'Flame tests: Li⁺ red, Na⁺ yellow, K⁺ lilac, Cu²⁺ blue-green',
+    ],
+    objectives: [
+      { code: '12.1–12.3', tier: 'Core', text: 'Select appropriate apparatus (pipette, burette, balance) and interpret paper chromatograms using Rf values.' },
+      { code: '12.4', tier: 'Core', text: 'Perform separation techniques: filtration, crystallisation, simple & fractional distillation.' },
+      { code: '12.5', tier: 'Extended', text: 'Identify aqueous cations (NaOH/NH₃ precipitates & flame colours), anions (CO₃²⁻, Cl⁻, SO₄²⁻, NO₃⁻) and gases (H₂, O₂, CO₂, Cl₂, NH₃).' },
+    ],
+    controls: [
+      { id: 'solventFront', label: 'Solvent Front Travel', unit: 'cm', min: 2.0, max: 10.0, step: 0.5, defaultValue: 2.5 },
+      {
+        id: 'flameSample',
+        label: 'Bunsen Ion Sample',
+        unit: '',
+        min: 0,
+        max: 3,
+        step: 1,
+        defaultValue: 0,
+        options: [
+          { label: 'Sample A (Na⁺ Yellow)', value: 0 },
+          { label: 'Sample B (Li⁺ Red)', value: 1 },
+          { label: 'Sample C (K⁺ Lilac)', value: 2 },
+          { label: 'Sample D (Cu²⁺ Blue-Green)', value: 3 },
+        ],
+      },
+    ],
+    missionGoalDescription: 'Develop the chromatogram cleanly (solvent front 7.5–9.0 cm, Rf = 0.72 resolved) AND confirm the copper contaminant (Cu²⁺ blue-green flame).',
+    quiz: [
+      {
+        tier: 'Core',
+        question: 'A food dye spot travels 5.4 cm while the solvent front travels 7.5 cm. What is its Rf value?',
+        options: ['1.39', '0.72', '0.54', '2.10'],
+        correctIndex: 1,
+        explanation: 'Rf = 5.4 / 7.5 = 0.72 (always ≤ 1 and dimensionless).',
+      },
+      {
+        tier: 'Extended',
+        question: 'Which reagent sequence confirms aqueous chloride ions (Cl⁻)?',
+        options: [
+          'Acidify with dilute HNO₃ then add AgNO₃(aq) → white precipitate',
+          'Add BaCl₂(aq) → white precipitate',
+          'Add NaOH and warm → ammonia gas',
+          'Bubble into limewater → milky',
+        ],
+        correctIndex: 0,
+        explanation: 'Dilute nitric acid removes interfering carbonate ions; silver nitrate then forms a white AgCl precipitate with Cl⁻.',
+      },
+    ],
+    worldOffset: [0, -6],
+  },
+];

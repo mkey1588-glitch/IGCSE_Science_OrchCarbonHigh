@@ -1,0 +1,1207 @@
+import { ScienceModule } from '../types/science';
+
+export const BIOLOGY_MODULES: ScienceModule[] = [
+  {
+    id: 'B01',
+    code: 'IGCSE Bio 0610-01',
+    discipline: 'biology',
+    districtId: 'conservatory',
+    title: 'Characteristics & Classification',
+    questTitle: 'Conservatory BioBlitz & Dichotomous Key',
+    npcName: 'Dr. Linnea Vance',
+    npcRole: 'Field Taxonomist',
+    everydayScenario:
+      'During Veridia’s weekend BioBlitz, students cataloguing tidal crabs, tree ferns, mushrooms, and mosses must classify specimens by MRS GREN traits and morphological keys.',
+    questBrief:
+      'Inspect the unknown arthropod/plant specimens on the 3D scanner stage, dial morphological traits (jointed legs, wings, vascular spores) and verify binomial Genus species naming.',
+    keyEquations: [
+      'MRS GREN: Movement, Respiration, Sensitivity, Growth, Reproduction, Excretion, Nutrition',
+      'Binomial: Genus species (e.g. Carcinus maenas)',
+    ],
+    objectives: [
+      { code: '1.1', tier: 'Core', text: 'Define the 7 characteristics of living organisms (MRS GREN).' },
+      { code: '1.2–1.3', tier: 'Core', text: 'Use binomial nomenclature and dichotomous keys; classify vertebrates and arthropods.' },
+      { code: '1.2.4', tier: 'Extended', text: 'Explain how DNA base-sequence comparison reveals closer evolutionary relationships than anatomy alone.' },
+    ],
+    controls: [
+      {
+        id: 'specimenClass',
+        label: 'BioBlitz Specimen Taxon',
+        unit: '',
+        min: 0,
+        max: 3,
+        step: 1,
+        defaultValue: 0,
+        options: [
+          { label: 'Arachnid (4 pairs legs)', value: 0 },
+          { label: 'Insect (3 pairs + wings)', value: 1 },
+          { label: 'Crustacean (2 antennae)', value: 2 },
+          { label: 'Fern (Fronds + spores)', value: 3 },
+        ],
+      },
+      { id: 'dnaMatchPct', label: 'DNA Sequence Alignment', unit: '%', min: 40, max: 99, step: 5, defaultValue: 50 },
+    ],
+    missionGoalDescription: 'Classify the coastal Crustacean (2 pairs antennae, >4 pairs jointed legs) AND run DNA alignment ≥ 90% to confirm genus identity.',
+    quiz: [
+      {
+        tier: 'Core',
+        question: 'Which feature separates insects from arachnids (spiders) in a dichotomous key?',
+        options: [
+          'Insects have 3 pairs of jointed legs and 3 body parts; arachnids have 4 pairs of legs',
+          'Insects have backbones',
+          'Arachnids photosynthesise',
+          'Insects have 10 pairs of antennae',
+        ],
+        correctIndex: 0,
+        explanation: 'Insects possess 6 legs (3 pairs) and head/thorax/abdomen; arachnids have 8 legs (4 pairs) and no wings.',
+      },
+      {
+        tier: 'Extended',
+        question: 'Why are two species with 96% shared DNA base sequence placed in the same genus even if they look different?',
+        options: [
+          'DNA bases reflect direct evolutionary ancestry more accurately than convergent surface appearance',
+          'Identical habitats rewrite DNA',
+          'Only plants have DNA',
+          'Classification ignores genetics',
+        ],
+        correctIndex: 0,
+        explanation: 'More recent common ancestors share greater similarity in DNA base sequences and amino acid sequences.',
+      },
+    ],
+    worldOffset: [-7, -2],
+  },
+  {
+    id: 'B02',
+    code: 'IGCSE Bio 0610-02',
+    discipline: 'biology',
+    districtId: 'conservatory',
+    title: 'Cell Structure & Magnification',
+    questTitle: 'Cheek Swab vs Leaf Palisade Microscope',
+    npcName: 'Dr. Linnea Vance',
+    npcRole: 'Cell Biologist',
+    everydayScenario:
+      'Compare crisp basil leaf cells (rigid cellulose wall, chloroplasts, large vacuole) with animal cheek cells under a lab microscope using M = I / A.',
+    questBrief:
+      'Focus the 3D optical microscope onto the Plant Palisade cell and calibrate magnification so a 0.04 mm cell projects an image ≥ 40 mm (M ≥ 1000×) with mitochondria visible.',
+    keyEquations: [
+      'Magnification M = Image size (I) / Actual size (A)',
+      '1 mm = 1000 µm',
+    ],
+    objectives: [
+      { code: '2.1', tier: 'Core', text: 'Identify nucleus, cytoplasm, cell membrane, mitochondria, ribosomes, plus plant cell wall, chloroplasts and vacuole.' },
+      { code: '2.1.4', tier: 'Core', text: 'Relate specialised cells (ciliated, root hair, xylem, palisade, RBC, sperm/egg) to functions.' },
+      { code: '2.2', tier: 'Extended', text: 'Calculate magnification, actual size in µm, and convert mm ↔ µm.' },
+    ],
+    controls: [
+      {
+        id: 'cellType',
+        label: 'Slide Specimen',
+        unit: '',
+        min: 0,
+        max: 2,
+        step: 1,
+        defaultValue: 0,
+        options: [
+          { label: 'Animal Cheek Cell', value: 0 },
+          { label: 'Plant Palisade Cell', value: 1 },
+          { label: 'Bacterium (Prokaryote)', value: 2 },
+        ],
+      },
+      { id: 'objectiveZoom', label: 'Microscope Magnification', unit: '×', min: 100, max: 1500, step: 100, defaultValue: 200 },
+    ],
+    missionGoalDescription: 'Switch to the Plant Palisade Cell and dial magnification ≥ 1000× (40 mm image of a 40 µm cell) to resolve chloroplasts & mitochondria.',
+    quiz: [
+      {
+        tier: 'Core',
+        question: 'Which three structures are found in plant palisade cells but NOT in animal cheek cells?',
+        options: [
+          'Nucleus, ribosomes, cytoplasm',
+          'Cellulose cell wall, chloroplasts, permanent large vacuole',
+          'Mitochondria, cell membrane, DNA',
+          'Cilia, haemoglobin, plasmid',
+        ],
+        correctIndex: 1,
+        explanation: 'Plant cells possess a cellulose wall, permanent central vacuole, and chloroplasts (in photosynthetic tissues).',
+      },
+      {
+        tier: 'Extended',
+        question: 'A root hair cell diagram measures 45 mm wide at ×1500 magnification. What is its actual width in µm?',
+        options: ['30 µm', '3.0 µm', '67.5 µm', '300 µm'],
+        correctIndex: 0,
+        explanation: 'Actual size A = I / M = 45 mm / 1500 = 0.030 mm = 30 µm.',
+      },
+    ],
+    worldOffset: [7, 2],
+  },
+  {
+    id: 'B03',
+    code: 'IGCSE Bio 0610-03',
+    discipline: 'biology',
+    districtId: 'kitchen',
+    title: 'Movement Into & Out of Cells',
+    questTitle: 'Crispy Lettuce Mist vs Salted Potatoes',
+    npcName: 'Chef Mateo Silva',
+    npcRole: 'Culinary Scientist',
+    everydayScenario:
+      'Grocers spray fresh lettuce with pure water to keep leaves crisp (turgid), while salting raw potato slices draws water out so they turn limp (plasmolysed).',
+    questBrief:
+      'Lower external bath solute concentration below cell sap (hypotonic) so water enters by osmosis and pushes plant cell turgor pressure above 85% without plasmolysis.',
+    keyEquations: [
+      'Osmosis: net water movement from high Ψ_w → low Ψ_w across partially permeable membrane',
+      'Active transport: low → high concentration using ATP respiration energy',
+    ],
+    objectives: [
+      { code: '3.1', tier: 'Core', text: 'Define diffusion along a concentration gradient and factors affecting rate (SA, temp, distance, gradient).' },
+      { code: '3.2', tier: 'Extended', text: 'Explain osmosis in terms of water potential, turgor pressure in plants, plasmolysis and lysis in animal cells.' },
+      { code: '3.3', tier: 'Extended', text: 'Explain active transport using carrier proteins and ATP against a concentration gradient (e.g. root nitrate uptake).' },
+    ],
+    controls: [
+      { id: 'soluteConc', label: 'External Bath Salt/Sucrose', unit: 'mol/dm³', min: 0.0, max: 1.0, step: 0.1, defaultValue: 0.8 },
+      { id: 'atpSupply', label: 'Root Pump ATP Energy', unit: '%', min: 0, max: 100, step: 10, defaultValue: 20 },
+    ],
+    missionGoalDescription: 'Restore wilted produce to crisp turgor (> 85% via pure/low-solute osmosis ≤ 0.2 mol/dm³) AND energise active transport ≥ 70%.',
+    quiz: [
+      {
+        tier: 'Core',
+        question: 'Why does a potato strip gain mass when soaked in pure distilled water?',
+        options: [
+          'Salt diffuses into the potato',
+          'Water moves by osmosis from higher water potential outside into lower water potential inside the cells',
+          'Active transport pumps water out',
+          'Cellulose dissolves',
+        ],
+        correctIndex: 1,
+        explanation: 'Distilled water has higher water potential than vacuole sap, driving net osmosis inward.',
+      },
+      {
+        tier: 'Extended',
+        question: 'What happens to a plant cell placed in concentrated 1.0 mol/dm³ sucrose solution?',
+        options: [
+          'It bursts like a red blood cell',
+          'Water leaves by osmosis, cytoplasm shrinks away from the cell wall (plasmolysis) and the tissue becomes flaccid',
+          'Turgor pressure reaches maximum',
+          'Chloroplasts multiply',
+        ],
+        correctIndex: 1,
+        explanation: 'The rigid cell wall remains intact while the shrinking protoplast pulls away from it—plasmolysis.',
+      },
+    ],
+    worldOffset: [-7, 0],
+  },
+  {
+    id: 'B04',
+    code: 'IGCSE Bio 0610-04',
+    discipline: 'biology',
+    districtId: 'kitchen',
+    title: 'Biological Molecules & DNA',
+    questTitle: 'Smoothie Bar Food-Test & DNA Helix Lab',
+    npcName: 'Chef Mateo Silva',
+    npcRole: 'Nutrition Analyst',
+    everydayScenario:
+      'Before printing nutrition labels for Veridia’s recovery smoothies, you must run Benedict’s, Iodine, Biuret, Emulsion and DCPIP tests—and verify DNA base-pairing.',
+    questBrief:
+      'Heat the Benedict’s water bath (≥ 80 °C) to reveal reducing sugar brick-red precipitate AND run Biuret/DCPIP screening for protein & vitamin C.',
+    keyEquations: [
+      'Starch → Iodine (blue-black) | Reducing sugar → Benedict’s + heat (brick-red)',
+      'Protein → Biuret (purple) | Fat → Ethanol emulsion (milky) | DNA: A=T, C≡G',
+    ],
+    objectives: [
+      { code: '4.1.1', tier: 'Core', text: 'State chemical elements in carbohydrates, fats and proteins (C, H, O; plus N in proteins).' },
+      { code: '4.1.3', tier: 'Core', text: 'Perform food tests: iodine (starch), Benedict’s (reducing sugars), biuret (protein), ethanol emulsion (fats), DCPIP (vitamin C).' },
+      { code: '4.1.5', tier: 'Extended', text: 'Describe DNA double-helix structure and complementary base pairing (A–T, C–G).' },
+    ],
+    controls: [
+      {
+        id: 'reagentTest',
+        label: 'Food Test Tube',
+        unit: '',
+        min: 0,
+        max: 3,
+        step: 1,
+        defaultValue: 0,
+        options: [
+          { label: 'Iodine (Starch)', value: 0 },
+          { label: 'Benedict’s (Sugar)', value: 1 },
+          { label: 'Biuret (Protein)', value: 2 },
+          { label: 'Ethanol Emulsion (Lipid)', value: 3 },
+        ],
+      },
+      { id: 'bathTempC', label: 'Water Bath Temperature', unit: '°C', min: 20, max: 95, step: 5, defaultValue: 25 },
+    ],
+    missionGoalDescription: 'Run Benedict’s test at boiling water-bath temperature (≥ 80 °C) to produce the positive brick-red Cu₂O precipitate reaction.',
+    quiz: [
+      {
+        tier: 'Core',
+        question: 'Which colour change shows a positive Biuret test for protein in milk or soy?',
+        options: ['Blue to brick-red', 'Blue to lilac/purple', 'Brown to blue-black', 'Clear to cloudy white'],
+        correctIndex: 1,
+        explanation: 'Biuret reagent (alkaline CuSO₄) turns from blue to purple/lilac in the presence of peptide bonds.',
+      },
+      {
+        tier: 'Extended',
+        question: 'If a DNA sample contains 22% Adenine (A) bases, what percentage of Cytosine (C) bases does it contain?',
+        options: ['22%', '28%', '44%', '56%'],
+        correctIndex: 1,
+        explanation: 'A = T = 22% (44% total), leaving 56% split equally between C and G → 28% Cytosine.',
+      },
+    ],
+    worldOffset: [0, 0],
+  },
+  {
+    id: 'B05',
+    code: 'IGCSE Bio 0610-05',
+    discipline: 'biology',
+    districtId: 'kitchen',
+    title: 'Enzymes & Denaturation',
+    questTitle: 'Eco-Laundromat Protease Wash Rescue',
+    npcName: 'Chef Mateo Silva',
+    npcRole: 'Eco-Laundromat Operator',
+    everydayScenario:
+      'Biological laundry detergent uses protease enzymes to digest grass and egg stains at cool temperatures—but cranking the wash to 75 °C denatures the enzyme active site!',
+    questBrief:
+      'Tune wash temperature and detergent pH right onto the protease optimum peak (36–42 °C, pH 7.5–8.5) to clear 95%+ stains without denaturing the 3D active site.',
+    keyEquations: [
+      'Enzyme + Substrate ⇌ ES Complex → Enzyme + Product',
+      'High T or extreme pH breaks bonds → irreversible active-site denaturation',
+    ],
+    objectives: [
+      { code: '5.1.1–5.1.2', tier: 'Core', text: 'Define enzymes as protein biological catalysts lowering activation energy via active-site specificity.' },
+      { code: '5.1.4–5.1.5', tier: 'Extended', text: 'Explain temperature and pH rate curves via kinetic collisions, optimum activity and irreversible active-site denaturation.' },
+    ],
+    controls: [
+      { id: 'tempC', label: 'Wash Water Temperature', unit: '°C', min: 10, max: 80, step: 2, defaultValue: 74 },
+      { id: 'pH', label: 'Detergent Bath pH', unit: 'pH', min: 2.0, max: 12.0, step: 0.5, defaultValue: 3.5 },
+    ],
+    missionGoalDescription: 'Restore enzyme conformation and hit ≥ 90% stain-digestion rate (36–44 °C and pH 7.0–8.5) with 0% denaturation.',
+    quiz: [
+      {
+        tier: 'Core',
+        question: 'Why do enzyme-catalysed reactions speed up between 10 °C and 37 °C?',
+        options: [
+          'New enzymes are created by heat',
+          'Particles gain kinetic energy, leading to more frequent successful substrate–active site collisions',
+          'pH automatically becomes neutral',
+          'Substrates shrink',
+        ],
+        correctIndex: 1,
+        explanation: 'Higher kinetic energy increases collision frequency and energy up to the optimum temperature.',
+      },
+      {
+        tier: 'Extended',
+        question: 'What happens to an enzyme heated to 75 °C and then cooled back to 37 °C?',
+        options: [
+          'It recovers full speed immediately',
+          'It stays inactive because thermal vibration permanently broke bonds maintaining its 3D active-site shape',
+          'It turns into carbohydrate',
+          'It digests twice as fast',
+        ],
+        correctIndex: 1,
+        explanation: 'Denaturation irreversibly changes the tertiary shape of the active site so substrates can no longer bind.',
+      },
+    ],
+    worldOffset: [7, -6],
+  },
+  {
+    id: 'B06',
+    code: 'IGCSE Bio 0610-06',
+    discipline: 'biology',
+    districtId: 'conservatory',
+    title: 'Plant Nutrition & Limiting Factors',
+    questTitle: 'Vertical Strawberry Farm Light & CO₂ Tuner',
+    npcName: 'Dr. Linnea Vance',
+    npcRole: 'Botanist',
+    everydayScenario:
+      'Veridia’s indoor strawberry racks fail when dim winter lamps or stale greenhouse air limit photosynthesis—just like moving a pondweed beaker away from a lamp.',
+    questBrief:
+      'Bring the 3D LED lamp close, enrich greenhouse CO₂, and set optimal leaf warmth (25–30 °C) to break limiting-factor plateaus and reach ≥ 42 O₂ bubbles/min.',
+    keyEquations: [
+      '6 CO₂ + 6 H₂O —(light + chlorophyll)→ C₆H₁₂O₆ + 6 O₂',
+      'Inverse square law: Light intensity ∝ 1 / d²',
+    ],
+    objectives: [
+      { code: '6.1', tier: 'Core', text: 'Write word and balanced symbol equations for photosynthesis and explain glucose uses (starch, cellulose, sucrose, amino acids).' },
+      { code: '6.2', tier: 'Extended', text: 'Identify limiting factors (light intensity, CO₂ concentration, temperature) from multi-plateau graphs.' },
+      { code: '6.3', tier: 'Core', text: 'Relate leaf structure (cuticle, palisade/spongy mesophyll, stomata, guard cells, xylem/phloem) to photosynthesis.' },
+    ],
+    controls: [
+      { id: 'lampDistCm', label: 'LED Lamp Distance d', unit: 'cm', min: 10, max: 60, step: 5, defaultValue: 50 },
+      { id: 'co2Pct', label: 'CO₂ Concentration', unit: '%', min: 0.02, max: 0.20, step: 0.02, defaultValue: 0.04 },
+      { id: 'tempC', label: 'Glasshouse Temp', unit: '°C', min: 10, max: 45, step: 2, defaultValue: 16 },
+    ],
+    missionGoalDescription: 'Eliminate all three limiting factors to achieve ≥ 42 O₂ bubbles/min without overheating leaf enzymes (> 35 °C).',
+    quiz: [
+      {
+        tier: 'Core',
+        question: 'Besides carbon dioxide and water, which mineral ions are essential to convert glucose into amino acids and chlorophyll respectively?',
+        options: [
+          'Nitrate ions (amino acids) and Magnesium ions (chlorophyll)',
+          'Chloride and Sodium ions',
+          'Iron and Calcium only',
+          'Sulfate and Fluoride',
+        ],
+        correctIndex: 0,
+        explanation: 'Nitrates supply nitrogen for amino acids/proteins; magnesium sits at the centre of the chlorophyll molecule.',
+      },
+      {
+        tier: 'Extended',
+        question: 'On a photosynthesis graph that levels off despite brighter light, what happens if CO₂ is increased from 0.04% to 0.12%?',
+        options: [
+          'The rate drops immediately',
+          'The curve rises to a higher plateau because CO₂ was previously the limiting factor',
+          'Oxygen production turns negative',
+          'Chlorophyll disappears',
+        ],
+        correctIndex: 1,
+        explanation: 'Once light is no longer limiting, raising the scarce factor (CO₂) allows photosynthesis rate to climb further.',
+      },
+    ],
+    worldOffset: [0, 7],
+  },
+  {
+    id: 'B07',
+    code: 'IGCSE Bio 0610-07',
+    discipline: 'biology',
+    districtId: 'clinic',
+    title: 'Human Nutrition & Digestion',
+    questTitle: 'Athlete Wrap Digestion & Villus Absorption',
+    npcName: 'Dr. Amara Okafor',
+    npcRole: 'Clinical Gastroenterologist',
+    everydayScenario:
+      'Before marathon runners absorb glucose, amino acids, and fatty acids across tiny intestinal villi, stomach HCl must activate pepsin and liver bile must emulsify fats.',
+    questBrief:
+      'Adjust bile emulsification droplet breakup and small-intestine alkaline pH (7.5–8.2) so lipase/trypsin + villus microvilli push nutrient absorption rate ≥ 88%.',
+    keyEquations: [
+      'Starch —(amylase)→ Maltose —(maltase)→ Glucose',
+      'Fats —(bile emulsification + lipase)→ Fatty acids + Glycerol',
+    ],
+    objectives: [
+      { code: '7.1', tier: 'Core', text: 'Define a balanced diet and deficiency diseases (vitamin C scurvy, vitamin D/calcium rickets).' },
+      { code: '7.2–7.4', tier: 'Core', text: 'Identify alimentary canal organs, mechanical vs chemical digestion, and roles of amylase, protease and lipase.' },
+      { code: '7.4.5–7.5', tier: 'Extended', text: 'Explain HCl activation of pepsin, bile emulsification/neutralisation, and villus/lacteal adaptations for absorption.' },
+    ],
+    controls: [
+      { id: 'bileLevel', label: 'Bile Salt Emulsification', unit: '%', min: 0, max: 100, step: 10, defaultValue: 10 },
+      { id: 'gutPh', label: 'Duodenum pH (HCO₃⁻)', unit: 'pH', min: 2.0, max: 9.0, step: 0.5, defaultValue: 3.0 },
+      { id: 'villusFlow', label: 'Villus Capillary Blood Flow', unit: '%', min: 20, max: 100, step: 10, defaultValue: 40 },
+    ],
+    missionGoalDescription: 'Neutralise stomach chyme to pH 7.5–8.5, emulsify fat droplets (≥ 80% bile), and maintain strong villus blood flow for ≥ 88% absorption.',
+    quiz: [
+      {
+        tier: 'Core',
+        question: 'How does bile aid fat digestion in the small intestine?',
+        options: [
+          'Bile contains lipase enzyme that breaks peptide bonds',
+          'Bile mechanically emulsifies large fat globules into tiny droplets, greatly increasing surface area for lipase',
+          'Bile freezes fats into solids',
+          'Bile lowers duodenum pH to 1.5',
+        ],
+        correctIndex: 1,
+        explanation: 'Bile is not an enzyme; it emulsifies lipids physically and neutralises stomach acid with hydrogencarbonate.',
+      },
+      {
+        tier: 'Extended',
+        question: 'Which villus structure specifically absorbs digested fatty acids and glycerol?',
+        options: ['Goblet cell', 'Central lacteal (lymphatic capillary)', 'Gastric pit', 'Tracheal cartilage'],
+        correctIndex: 1,
+        explanation: 'Glucose and amino acids enter blood capillaries, whereas fatty acids and glycerol enter the lacteal.',
+      },
+    ],
+    worldOffset: [-7, 2],
+  },
+  {
+    id: 'B08',
+    code: 'IGCSE Bio 0610-08',
+    discipline: 'biology',
+    districtId: 'conservatory',
+    title: 'Transport in Plants (Xylem & Phloem)',
+    questTitle: 'Florist Stem Wilt & Greenhouse Potometer',
+    npcName: 'Dr. Linnea Vance',
+    npcRole: 'Plant Physiologist',
+    everydayScenario:
+      'Cut flowers wilt on a hot breezy patio when transpiration outpaces xylem water uptake, whereas humid mist slows water vapour diffusion out of stomata.',
+    questBrief:
+      'Control greenhouse wind speed and relative humidity on the 3D bubble potometer to hit a healthy steady transpiration stream (3.5–5.5 mm/min) without wilting.',
+    keyEquations: [
+      'Transpiration pull: water evaporates from spongy mesophyll → exits stomata',
+      'Xylem: water & mineral ions (one-way) | Phloem: sucrose & amino acids (translocation)',
+    ],
+    objectives: [
+      { code: '8.1–8.2', tier: 'Core', text: 'Relate xylem vessel structure (lignin, hollow dead tubes) and root hair surface area to water uptake.' },
+      { code: '8.3', tier: 'Extended', text: 'Explain transpiration pull via cohesion/tension and how temperature, wind speed and humidity alter potometer rate.' },
+      { code: '8.4', tier: 'Extended', text: 'Define translocation of sucrose and amino acids from sources to sinks in phloem.' },
+    ],
+    controls: [
+      { id: 'humidityPct', label: 'Air Relative Humidity', unit: '%', min: 15, max: 95, step: 5, defaultValue: 90 },
+      { id: 'windSpeed', label: 'Greenhouse Fan Speed', unit: 'm/s', min: 0, max: 10, step: 1, defaultValue: 0 },
+      { id: 'tempC', label: 'Air Temperature', unit: '°C', min: 12, max: 38, step: 2, defaultValue: 14 },
+    ],
+    missionGoalDescription: 'Avoid both stagnant rot (< 2 mm/min) and rapid drought wilting (> 6 mm/min): hold potometer bubble speed at 3.5–5.5 mm/min.',
+    quiz: [
+      {
+        tier: 'Core',
+        question: 'Why does high air humidity decrease the rate of transpiration?',
+        options: [
+          'Humid air melts xylem lignin',
+          'It reduces the water-vapour concentration gradient between air spaces inside the leaf and outside air',
+          'Humidity freezes stomata open',
+          'Water flows backward in phloem',
+        ],
+        correctIndex: 1,
+        explanation: 'When outside air already holds abundant water vapour, diffusion out through stomata slows down.',
+      },
+      {
+        tier: 'Extended',
+        question: 'Which statement accurately describes translocation in phloem?',
+        options: [
+          'Only water moves upward from roots to leaves',
+          'Sucrose and amino acids move bidirectionally from photosynthesising sources to growing/storage sinks',
+          'Dead lignified tubes carry starch',
+          'Osmosis moves oxygen only downward',
+        ],
+        correctIndex: 1,
+        explanation: 'Phloem translocation moves dissolved sucrose and amino acids from sources to sinks depending on season and growth.',
+      },
+    ],
+    worldOffset: [4, -6],
+  },
+  {
+    id: 'B09',
+    code: 'IGCSE Bio 0610-09',
+    discipline: 'biology',
+    districtId: 'clinic',
+    title: 'Transport in Animals (Heart & Circulation)',
+    questTitle: 'Harbor Runner Cardiac Output & Valve Lab',
+    npcName: 'Dr. Amara Okafor',
+    npcRole: 'Cardiology Lead',
+    everydayScenario:
+      'During a coastal race, the left ventricle’s thick muscular wall pumps oxygenated blood through the aorta at high pressure while atrioventricular valves prevent backflow.',
+    questBrief:
+      'Clear coronary artery plaque blockage and match aerobic heart rate + stroke volume to deliver healthy athletic cardiac output (≥ 14 L/min) without dangerous tachycardia.',
+    keyEquations: [
+      'Cardiac Output = Heart Rate (bpm) × Stroke Volume (L/beat)',
+      'Double circulation: Right side → Lungs (low P) | Left side → Body (high P)',
+    ],
+    objectives: [
+      { code: '9.1–9.2', tier: 'Extended', text: 'Explain advantages of double circulation and identify heart chambers, valves, aorta, vena cava, pulmonary artery/vein.' },
+      { code: '9.3', tier: 'Core', text: 'Compare arteries (thick elastic muscle), veins (valves, wide lumen) and capillaries (one-cell-thick exchange walls).' },
+      { code: '9.4', tier: 'Core', text: 'Identify blood components (RBCs, phagocytes, lymphocytes, platelets, plasma) and coronary heart disease risk factors.' },
+    ],
+    controls: [
+      { id: 'heartRateBpm', label: 'Pacemaker Heart Rate', unit: 'bpm', min: 50, max: 195, step: 5, defaultValue: 65 },
+      { id: 'plaquePct', label: 'Coronary Artery Plaque', unit: '%', min: 0, max: 85, step: 5, defaultValue: 75 },
+    ],
+    missionGoalDescription: 'Reduce coronary artery blockage ≤ 15% and elevate exercise heart rate into the aerobic target zone (135–165 bpm) for ≥ 13.5 L/min output.',
+    quiz: [
+      {
+        tier: 'Core',
+        question: 'Why is the muscular wall of the left ventricle much thicker than that of the right ventricle?',
+        options: [
+          'It stores extra blood volume',
+          'It must generate higher pressure to pump blood all around the systemic body circuit, whereas the right only pumps to nearby lungs',
+          'It beats twice as fast',
+          'It contains valves inside the wall',
+        ],
+        correctIndex: 1,
+        explanation: 'Longer systemic circulation requires much higher blood pressure than the short pulmonary circuit.',
+      },
+      {
+        tier: 'Extended',
+        question: 'Why does a blocked coronary artery cause a heart attack (myocardial infarction)?',
+        options: [
+          'Heart muscle cells are starved of oxygen and glucose needed for aerobic respiration and die',
+          'Lungs fill with red blood cells',
+          'Valves turn into bone',
+          'Capillaries pump blood backwards',
+        ],
+        correctIndex: 0,
+        explanation: 'Coronary arteries supply the cardiac muscle itself; blockage halts aerobic ATP supply to contracting heart cells.',
+      },
+    ],
+    worldOffset: [0, 5],
+  },
+  {
+    id: 'B10',
+    code: 'IGCSE Bio 0610-10',
+    discipline: 'biology',
+    districtId: 'clinic',
+    title: 'Diseases & Immunity',
+    questTitle: 'Ferry Clinic Vaccine & Antibody Lock-Key',
+    npcName: 'Dr. Amara Okafor',
+    npcRole: 'Immunologist',
+    everydayScenario:
+      'Travellers arriving at Veridia Ferry Terminal stay protected when vaccines introduce harmless antigens, triggering specific complementary antibodies and long-lived memory cells.',
+    questBrief:
+      'Match the exact Y-shaped antibody binding-site shape to the pathogen antigen and administer vaccination priming to achieve ≥ 90% herd & active immunity clearance.',
+    keyEquations: [
+      'Complementary fit: Antigen shape ↔ Antibody binding site',
+      'Active immunity (memory cells, long-term) vs Passive (ready-made antibodies, short-term)',
+    ],
+    objectives: [
+      { code: '10.1.1–10.1.4', tier: 'Core', text: 'Describe pathogens, transmission routes, hygiene/sanitation barriers, and cholera toxin osmotic diarrhoea.' },
+      { code: '10.1.6–10.1.9', tier: 'Extended', text: 'Explain phagocytosis, complementary antigen–antibody lock-and-key clumping, memory cells and vaccination.' },
+    ],
+    controls: [
+      {
+        id: 'antibodyShape',
+        label: 'Antibody Variable Site',
+        unit: '',
+        min: 0,
+        max: 2,
+        step: 1,
+        defaultValue: 0,
+        options: [
+          { label: 'Square Site (Type A)', value: 0 },
+          { label: 'Triangle Site (Match)', value: 1 },
+          { label: 'Circular Site (Type C)', value: 2 },
+        ],
+      },
+      { id: 'vaccineCoveragePct', label: 'Herd Vaccination Rate', unit: '%', min: 10, max: 98, step: 4, defaultValue: 22 },
+    ],
+    missionGoalDescription: 'Select the complementary Triangle antibody binding site AND raise community vaccination coverage ≥ 86% to halt the harbour outbreak.',
+    quiz: [
+      {
+        tier: 'Core',
+        question: 'How do phagocytes defend the body once bacteria breach the skin?',
+        options: [
+          'They pump air into veins',
+          'They engulf pathogens and digest them inside vacuoles using enzymes',
+          'They secrete stomach HCl',
+          'They divide by meiosis',
+        ],
+        correctIndex: 1,
+        explanation: 'Phagocytes perform phagocytosis—engulfing and enzymatically destroying invading microbes.',
+      },
+      {
+        tier: 'Extended',
+        question: 'Why does a booster or second exposure after vaccination produce a much faster, larger antibody surge?',
+        options: [
+          'Vaccines stay forever in red blood cells',
+          'Memory lymphocytes produced after vaccination divide rapidly on re-exposure to make specific antibodies immediately',
+          'Antibiotics multiply inside lymph nodes',
+          'Antigens mutate into antibodies',
+        ],
+        correctIndex: 1,
+        explanation: 'Immunological memory cells recognise the complementary antigen quickly and mount an immediate secondary immune response.',
+      },
+    ],
+    worldOffset: [6, 3],
+  },
+  {
+    id: 'B11',
+    code: 'IGCSE Bio 0610-11',
+    discipline: 'biology',
+    districtId: 'clinic',
+    title: 'Gas Exchange in Humans',
+    questTitle: 'Freediver Spirometer & Alveolus Diffusion',
+    npcName: 'Dr. Amara Okafor',
+    npcRole: 'Respiratory Clinician',
+    everydayScenario:
+      'During deep inspiration, external intercostal muscles lift the ribs upward/outward while the diaphragm flattens—dropping thoracic pressure below atmospheric air.',
+    questBrief:
+      'Coordinate diaphragm flattening and intercostal lift to maximise tidal air inflow AND keep alveoli thin/clean for ≥ 90% O₂/CO₂ exchange efficiency.',
+    keyEquations: [
+      'Inspiration: Thorax volume ↑ → Pressure ↓ (below atm) → Air rushes in',
+      'Inspired air: 21% O₂, 0.04% CO₂   |   Expired air: 16% O₂, 4% CO₂ (turns limewater milky)',
+    ],
+    objectives: [
+      { code: '11.1.1–11.1.4', tier: 'Core', text: 'Identify trachea, bronchi, bronchioles, alveoli, goblet/ciliated cells and inspired vs expired gas percentages.' },
+      { code: '11.1.5', tier: 'Extended', text: 'Explain ventilation via antagonistic external/internal intercostals, diaphragm contraction and thorax pressure–volume inverse changes.' },
+      { code: '11.1.8', tier: 'Extended', text: 'Explain how elevated blood CO₂ detected by the brain increases breathing rate and depth during exercise.' },
+    ],
+    controls: [
+      { id: 'diaphragmPull', label: 'Diaphragm & Intercostal Effort', unit: '%', min: 10, max: 100, step: 10, defaultValue: 30 },
+      { id: 'alveolarHealth', label: 'Alveolar Cleanliness (Non-Tar)', unit: '%', min: 20, max: 100, step: 10, defaultValue: 50 },
+    ],
+    missionGoalDescription: 'Engage strong ventilation effort (≥ 80%) and healthy clear alveoli (≥ 90%) to achieve ≥ 90% blood oxygenation efficiency.',
+    quiz: [
+      {
+        tier: 'Core',
+        question: 'Which adaptations maximise gas diffusion across human alveoli?',
+        options: [
+          'Thick muscular walls and dry surfaces',
+          'Huge total surface area, one-cell-thick moist epithelium, and dense blood capillary network maintaining steep gradients',
+          'Cartilage rings inside every alveolus',
+          'Low blood flow',
+        ],
+        correctIndex: 1,
+        explanation: 'Thin walls (short diffusion path), moisture, large surface area, and continuous blood flow keep diffusion rapid.',
+      },
+      {
+        tier: 'Extended',
+        question: 'During forced exhalation (blowing out candles), which muscles contract?',
+        options: [
+          'External intercostals and diaphragm',
+          'Internal intercostal muscles and abdominal muscles (while diaphragm relaxes upward)',
+          'Ciliated epithelial cells',
+          'Alveolar valves',
+        ],
+        correctIndex: 1,
+        explanation: 'Internal intercostals pull the ribcage down and inward while abdominal contraction forces the relaxed diaphragm up.',
+      },
+    ],
+    worldOffset: [7, -4],
+  },
+  {
+    id: 'B12',
+    code: 'IGCSE Bio 0610-12',
+    discipline: 'biology',
+    districtId: 'clinic',
+    title: 'Aerobic & Anaerobic Respiration',
+    questTitle: '100 m Sprint Oxygen Debt & Recovery',
+    npcName: 'Dr. Amara Okafor',
+    npcRole: 'Sports Physiologist',
+    everydayScenario:
+      'A 100 m sprinter outpaces oxygen delivery, switching to anaerobic muscle respiration (glucose → lactic acid) and panting post-race to repay the oxygen debt in the liver.',
+    questBrief:
+      'Deliver sufficient O₂ and recovery ventilation after a hard sprint so muscle ATP stays high while blood lactic acid clears safely below 2.0 mmol/L.',
+    keyEquations: [
+      'Aerobic: C₆H₁₂O₆ + 6 O₂ → 6 CO₂ + 6 H₂O (+ ~38 ATP)',
+      'Anaerobic (muscle): Glucose → Lactic acid   |   (yeast): Glucose → Ethanol + 2 CO₂',
+    ],
+    objectives: [
+      { code: '12.1–12.2', tier: 'Core', text: 'Write word and symbol equations for aerobic respiration and compare ATP yield with anaerobic respiration.' },
+      { code: '12.3', tier: 'Extended', text: 'Explain oxygen debt after vigorous exercise: fast heart/breathing rate transports lactic acid to liver for aerobic breakdown.' },
+    ],
+    controls: [
+      { id: 'sprintIntensity', label: 'Muscle Sprint Effort', unit: '%', min: 20, max: 100, step: 10, defaultValue: 90 },
+      { id: 'oxygenSupply', label: 'Post-Sprint O₂ Recovery Supply', unit: '%', min: 20, max: 100, step: 10, defaultValue: 25 },
+    ],
+    missionGoalDescription: 'Keep aerobic ATP production high (≥ 75% efficiency) while increasing O₂ recovery supply (≥ 80%) to clear lactic acid ≤ 2.0 mmol/L.',
+    quiz: [
+      {
+        tier: 'Core',
+        question: 'What are the products of anaerobic respiration in yeast used for bread-making and brewing?',
+        options: [
+          'Lactic acid and water',
+          'Ethanol and carbon dioxide',
+          'Glucose and oxygen',
+          'Urea and ammonia',
+        ],
+        correctIndex: 1,
+        explanation: 'Yeast ferments glucose anaerobically into ethanol and CO₂ bubbles that make bread dough rise.',
+      },
+      {
+        tier: 'Extended',
+        question: 'Why do heart rate and breathing rate remain high for several minutes after finishing a 200 m sprint?',
+        options: [
+          'To cool down muscle tendons',
+          'To supply extra oxygen to repay the oxygen debt and aerobically break down lactic acid in the liver',
+          'To produce more lactic acid',
+          'Because kidneys stop filtering blood',
+        ],
+        correctIndex: 1,
+        explanation: 'Rapid circulation carries lactic acid to the liver where oxygen oxidises it back to CO₂/H₂O or glucose.',
+      },
+    ],
+    worldOffset: [-4, -5],
+  },
+  {
+    id: 'B13',
+    code: 'IGCSE Bio 0610-13',
+    discipline: 'biology',
+    districtId: 'clinic',
+    title: 'Excretion in Humans & Kidney Nephron',
+    questTitle: 'Lifeguard Hydration & Nephron Dialysis Lab',
+    npcName: 'Dr. Amara Okafor',
+    npcRole: 'Renal Specialist',
+    everydayScenario:
+      'After dehydrating beach shifts, the liver deaminates excess amino acids into urea, and kidney nephrons ultrafiltrate blood, selectively reabsorbing 100% of glucose and tuning water via ADH.',
+    questBrief:
+      'Set glomerular filtration pressure and ADH water reabsorption so the nephron clears blood urea efficiently while preserving 100% of vital glucose.',
+    keyEquations: [
+      'Liver deamination: Excess amino acids → Ammonia → Urea (+ carbohydrate)',
+      'Nephron: Glomerulus ultrafiltration → Selective reabsorption (all glucose + needed water/ions)',
+    ],
+    objectives: [
+      { code: '13.1', tier: 'Core', text: 'Distinguish excretion (CO₂ via lungs, urea/water/ions via kidneys) from egestion of undigested faeces.' },
+      { code: '13.2', tier: 'Extended', text: 'Describe liver deamination of amino acids and nephron ultrafiltration + selective reabsorption + dialysis.' },
+    ],
+    controls: [
+      { id: 'filtrationBar', label: 'Glomerular Blood Pressure', unit: 'kPa', min: 2, max: 12, step: 1, defaultValue: 3 },
+      { id: 'adhLevel', label: 'ADH Hormone Reabsorption', unit: '%', min: 0, max: 100, step: 10, defaultValue: 15 },
+    ],
+    missionGoalDescription: 'Maintain healthy glomerular pressure (7–9 kPa) and balanced ADH (50–80%) to clear ≥ 85% urea with 0% glucose lost in urine.',
+    quiz: [
+      {
+        tier: 'Core',
+        question: 'Which organ converts excess amino acids into urea (deamination) before the kidneys excrete it?',
+        options: ['Pancreas', 'Liver', 'Spleen', 'Alveoli'],
+        correctIndex: 1,
+        explanation: 'The liver removes nitrogen-containing amino groups from excess amino acids and forms less-toxic urea.',
+      },
+      {
+        tier: 'Extended',
+        question: 'In a healthy kidney nephron, why is glucose present in Bowman’s capsule filtrate yet ABSENT from final urine?',
+        options: [
+          'Glucose evaporates in the loop of Henle',
+          'All filtered glucose is selectively reabsorbed back into the blood by active transport in the proximal tubule',
+          'Glucose is too large to leave the glomerulus',
+          'ADH destroys glucose',
+        ],
+        correctIndex: 1,
+        explanation: 'Small glucose molecules filter into the nephron, then active carrier pumps reabsorb 100% of it.',
+      },
+    ],
+    worldOffset: [2, -7],
+  },
+  {
+    id: 'B14',
+    code: 'IGCSE Bio 0610-14',
+    discipline: 'biology',
+    districtId: 'clinic',
+    title: 'Coordination, Eye Reflex & Hormones',
+    questTitle: 'Cinema-to-Sunlight Eye & Auxin Phototropism',
+    npcName: 'Dr. Amara Okafor',
+    npcRole: 'Neuro-Ophthalmologist',
+    everydayScenario:
+      'Stepping out of a dark cinema constricts your pupil instantly via an antagonistic iris reflex, while ciliary muscles thicken the eye lens to read your phone up close.',
+    questBrief:
+      'Contract the circular iris muscles in bright glare to protect the retina AND tighten ciliary muscles so the lens focuses a sharp image of a near phone directly onto the fovea.',
+    keyEquations: [
+      'Near focus: Ciliary muscles contract → Suspensory ligaments slacken → Lens thicker/more curved',
+      'Reflex arc: Stimulus → Receptor → Sensory → Relay → Motor neurone → Effector',
+    ],
+    objectives: [
+      { code: '14.1', tier: 'Core', text: 'Identify sensory, relay and motor neurones in a reflex arc and describe hormone adrenaline effects.' },
+      { code: '14.1–14.2', tier: 'Extended', text: 'Explain synaptic neurotransmitter diffusion (one-way), antagonistic iris pupil reflex and ciliary/suspensory ligament lens accommodation.' },
+      { code: '14.3–14.5', tier: 'Extended', text: 'Compare nervous vs hormonal control (insulin/glucagon homeostasis) and auxin phototropism/gravitropism.' },
+    ],
+    controls: [
+      { id: 'ciliaryTension', label: 'Ciliary Muscle Contraction', unit: '%', min: 0, max: 100, step: 10, defaultValue: 10 },
+      { id: 'irisCircular', label: 'Circular Iris Constriction', unit: '%', min: 0, max: 100, step: 10, defaultValue: 10 },
+      { id: 'objectDistCm', label: 'Phone Reading Distance', unit: 'cm', min: 15, max: 100, step: 5, defaultValue: 20 },
+    ],
+    missionGoalDescription: 'Focus the 20 cm near screen sharply on the retina (ciliary ≥ 80% → focal error < 2%) AND constrict the pupil ≥ 70% against bright glare.',
+    quiz: [
+      {
+        tier: 'Core',
+        question: 'Why can nerve impulses cross a synapse in ONLY one direction?',
+        options: [
+          'Myelin sheaths block backward flow',
+          'Neurotransmitter vesicles exist only in the pre-synaptic neurone and specific receptors only on the post-synaptic membrane',
+          'Calcium ions repel impulses',
+          'Dendrites are longer than axons',
+        ],
+        correctIndex: 1,
+        explanation: 'Unidirectional vesicle release and post-synaptic receptor binding enforce one-way signal transmission.',
+      },
+      {
+        tier: 'Extended',
+        question: 'What happens to ciliary muscles and suspensory ligaments when viewing a NEAR book?',
+        options: [
+          'Ciliary muscles relax, suspensory ligaments pull tight, lens becomes thin',
+          'Ciliary muscles contract, suspensory ligaments slacken, lens becomes thicker and more strongly refracting',
+          'Both contract together to flatten the cornea',
+          'Only the iris moves',
+        ],
+        correctIndex: 1,
+        explanation: 'Near objects emit diverging light rays requiring a fatter, more convex lens with shorter focal length.',
+      },
+    ],
+    worldOffset: [-6, 6],
+  },
+  {
+    id: 'B15',
+    code: 'IGCSE Bio 0610-15',
+    discipline: 'biology',
+    districtId: 'clinic',
+    title: 'Drugs & Antibiotic Resistance',
+    questTitle: 'Hospital Agar Dish & MRSA Stewardship',
+    npcName: 'Dr. Amara Okafor',
+    npcRole: 'Infectious Disease Lead',
+    everydayScenario:
+      'Antibiotics cure bacterial infections by disrupting cell walls—never viruses like colds—and stopping a course early breeds resistant MRSA superbugs via natural selection.',
+    questBrief:
+      'Select an antibiotic rather than antiviral against Staph bacteria, apply a full 7-day course, and expand the agar zone of inhibition to ≥ 95% clearance without resistant regrowth.',
+    keyEquations: [
+      'Zone of inhibition area: A = π r²',
+      'Antibiotics target bacterial cell walls/ribosomes (viruses lack cells)',
+    ],
+    objectives: [
+      { code: '15.1–15.2', tier: 'Core', text: 'Define medicinal drugs and explain why antibiotics treat bacteria but cannot kill viruses.' },
+      { code: '15.3', tier: 'Extended', text: 'Explain how incomplete courses and overuse drive evolution of antibiotic-resistant bacteria (MRSA).' },
+    ],
+    controls: [
+      {
+        id: 'drugType',
+        label: 'Prescribed Agent',
+        unit: '',
+        min: 0,
+        max: 2,
+        step: 1,
+        defaultValue: 0,
+        options: [
+          { label: 'Saline Placebo', value: 0 },
+          { label: 'Antiviral (Targets Viral Capsid)', value: 1 },
+          { label: 'Targeted Antibiotic', value: 2 },
+        ],
+      },
+      { id: 'courseDays', label: 'Course Completion', unit: 'days', min: 1, max: 10, step: 1, defaultValue: 2 },
+    ],
+    missionGoalDescription: 'Prescribe the Targeted Antibiotic for a full ≥ 7-day course to eradicate ≥ 95% of bacteria and suppress resistant survivors to 0%.',
+    quiz: [
+      {
+        tier: 'Core',
+        question: 'Why are antibiotics completely ineffective against influenza or COVID-19 viruses?',
+        options: [
+          'Viruses are too large for antibiotics',
+          'Viruses are non-cellular and lack bacterial cell walls or metabolic machinery for antibiotics to target',
+          'Antibiotics freeze viruses',
+          'Viruses breathe oxygen',
+        ],
+        correctIndex: 1,
+        explanation: 'Antibiotics disrupt bacterial cell walls, enzymes, or 70S ribosomes—structures viruses do not possess.',
+      },
+      {
+        tier: 'Extended',
+        question: 'How does stopping an antibiotic course after 2 days promote MRSA resistance?',
+        options: [
+          'The drug mutates bacteria chemically',
+          'Slightly more resistant bacteria survive early termination, reproduce without competition, and pass resistance alleles to offspring',
+          'Human white blood cells disappear',
+          'Bacteria become viruses',
+        ],
+        correctIndex: 1,
+        explanation: 'Partial dosing leaves behind mutated partially-resistant survivors that multiply under natural selection.',
+      },
+    ],
+    worldOffset: [4, 7],
+  },
+  {
+    id: 'B16',
+    code: 'IGCSE Bio 0610-16',
+    discipline: 'biology',
+    districtId: 'conservatory',
+    title: 'Reproduction (Plants & Humans)',
+    questTitle: 'Orchard Pollination & Seed Germination Lab',
+    npcName: 'Dr. Linnea Vance',
+    npcRole: 'Reproductive Botanist',
+    everydayScenario:
+      'Apple orchards depend on bees carrying spiky pollen grains onto sticky stigmas, while dormant seeds wait for Water, Oxygen, and Warmth (WOW) before sprouting.',
+    questBrief:
+      'Supply Water, Oxygen, and Warmth (WOW) to germinate dormant apple seeds AND trigger insect pollen-tube growth down the style to fertilise the ovule.',
+    keyEquations: [
+      'Germination needs WOW: Water + Oxygen + Warmth (not light for most seeds)',
+      'Hormones: FSH → Oestrogen (repair) → LH (ovulation) → Progesterone (maintain lining)',
+    ],
+    objectives: [
+      { code: '16.1–16.3', tier: 'Core', text: 'Compare asexual vs sexual reproduction and insect-pollinated vs wind-pollinated flower adaptations.' },
+      { code: '16.3.5', tier: 'Core', text: 'Explain pollen-tube growth to the ovule, seed/fruit formation, and WOW germination factors.' },
+      { code: '16.4–16.6', tier: 'Extended', text: 'Describe human gametes, placenta exchange, menstrual cycle hormones (FSH, LH, oestrogen, progesterone) and STI/HIV prevention.' },
+    ],
+    controls: [
+      { id: 'waterPct', label: 'Soil Moisture (Water)', unit: '%', min: 0, max: 100, step: 10, defaultValue: 15 },
+      { id: 'oxygenPct', label: 'Soil Aeration (O₂)', unit: '%', min: 0, max: 21, step: 3, defaultValue: 6 },
+      { id: 'warmthC', label: 'Orchard Temp', unit: '°C', min: 2, max: 35, step: 3, defaultValue: 5 },
+    ],
+    missionGoalDescription: 'Activate all WOW germination factors (Moisture ≥ 60%, O₂ ≥ 15%, Warmth 18–26 °C) to achieve ≥ 90% germination & pollen fertilisation.',
+    quiz: [
+      {
+        tier: 'Core',
+        question: 'Which feature is typical of a WIND-pollinated grass flower rather than an insect-pollinated flower?',
+        options: [
+          'Large bright petals and sweet nectar',
+          'Feathery protruding stigmas and dangling anthers producing huge amounts of light smooth pollen',
+          'Strong fruity scent',
+          'Sticky heavy pollen grains',
+        ],
+        correctIndex: 1,
+        explanation: 'Wind-pollinated flowers expose stamens and feathery stigmas to catch airborne pollen rather than investing in petals/nectar.',
+      },
+      {
+        tier: 'Extended',
+        question: 'Which pituitary hormone surges around Day 14 of the menstrual cycle to trigger ovulation?',
+        options: ['Progesterone', 'Luteinising hormone (LH)', 'Insulin', 'Adrenaline'],
+        correctIndex: 1,
+        explanation: 'Rising oestrogen stimulates an LH surge from the pituitary gland, releasing the mature ovum.',
+      },
+    ],
+    worldOffset: [-5, 5],
+  },
+  {
+    id: 'B17',
+    code: 'IGCSE Bio 0610-17',
+    discipline: 'biology',
+    districtId: 'clinic',
+    title: 'Inheritance, Mitosis, Meiosis & Genetics',
+    questTitle: 'Chromosome Spindle & Codominance Clinic',
+    npcName: 'Dr. Amara Okafor',
+    npcRole: 'Clinical Geneticist',
+    everydayScenario:
+      'Skin healing divides diploid cells identically by mitosis (2n → 2n), whereas gamete formation halves chromosome number by meiosis (2n → n) for genetic diversity.',
+    questBrief:
+      'Switch the 3D cell divider to Meiosis reduction division to generate 4 genetically varied haploid gametes (n = 23) AND trace a heterozygous Punnett ratio.',
+    keyEquations: [
+      'Mitosis: 1 diploid (2n) → 2 identical diploid (2n)',
+      'Meiosis: 1 diploid (2n) → 4 varied haploid gametes (n)',
+    ],
+    objectives: [
+      { code: '17.1', tier: 'Core', text: 'Define chromosomes, genes, alleles, mitosis (identical 2n growth/repair) and meiosis (halving to haploid gametes).' },
+      { code: '17.2–17.3', tier: 'Extended', text: 'Explain protein synthesis (DNA → mRNA → ribosome amino acid sequence) and distinguish mitosis vs meiosis stages.' },
+      { code: '17.4', tier: 'Extended', text: 'Solve monohybrid Punnett squares, codominance (ABO blood groups Iᴬ, Iᴮ, Iᴼ) and sex-linked inheritance (Xᴮ/Xᵇ).' },
+    ],
+    controls: [
+      {
+        id: 'divisionMode',
+        label: 'Cell Division Pathway',
+        unit: '',
+        min: 0,
+        max: 1,
+        step: 1,
+        defaultValue: 0,
+        options: [
+          { label: 'Mitosis (Growth/Repair)', value: 0 },
+          { label: 'Meiosis (Gamete Formation)', value: 1 },
+        ],
+      },
+      {
+        id: 'crossType',
+        label: 'Parental Genetic Cross',
+        unit: '',
+        min: 0,
+        max: 2,
+        step: 1,
+        defaultValue: 0,
+        options: [
+          { label: 'AA × aa (100% Aa)', value: 0 },
+          { label: 'Aa × Aa (3:1 Classic)', value: 1 },
+          { label: 'IᴬIᴼ × IᴮIᴼ (Codominant ABO)', value: 2 },
+        ],
+      },
+    ],
+    missionGoalDescription: 'Run Meiosis to produce 4 haploid gametes AND model the Codominant ABO blood-group cross yielding all 4 blood phenotypes (A, B, AB, O).',
+    quiz: [
+      {
+        tier: 'Core',
+        question: 'If a species has 46 chromosomes in its body cells, how many chromosomes are in each sperm or egg cell?',
+        options: ['46', '23', '92', '12'],
+        correctIndex: 1,
+        explanation: 'Meiosis halves the chromosome number from diploid (2n = 46) to haploid (n = 23) so fertilisation restores 46.',
+      },
+      {
+        tier: 'Extended',
+        question: 'During protein synthesis, what is the role of mRNA?',
+        options: [
+          'It breaks down lipids in lysosomes',
+          'It copies the base sequence of a gene in the nucleus and carries it to a ribosome to assemble amino acids in order',
+          'It replicates mitochondria',
+          'It replaces cell membranes',
+        ],
+        correctIndex: 1,
+        explanation: 'DNA stays in the nucleus; mRNA carries the genetic code to cytoplasmic ribosomes for translation.',
+      },
+    ],
+    worldOffset: [-6, -2],
+  },
+  {
+    id: 'B18',
+    code: 'IGCSE Bio 0610-18',
+    discipline: 'biology',
+    districtId: 'conservatory',
+    title: 'Variation & Natural Selection',
+    questTitle: 'Peppered Moth Canopy & Xerophyte Evolution',
+    npcName: 'Dr. Linnea Vance',
+    npcRole: 'Evolutionary Biologist',
+    everydayScenario:
+      'As Veridia replaced smoky coal barges with clean wind power, pale birch trunks returned—shifting predation advantage from dark moths back to pale speckled moths!',
+    questBrief:
+      'Lower woodland soot pollution and observe predatory birds selecting camouflaged moths over 10 generations until pale allele frequency climbs ≥ 80%.',
+    keyEquations: [
+      'Variation + Selection pressure → Differential survival → Allele frequency shift',
+      'Continuous variation (height, polygenic + env) vs Discontinuous (blood group)',
+    ],
+    objectives: [
+      { code: '18.1', tier: 'Core', text: 'Distinguish continuous vs discontinuous variation and explain mutation as the source of new alleles.' },
+      { code: '18.2', tier: 'Extended', text: 'Explain adaptive features (hydrophytes vs xerophytes: sunken stomata, thick waxy cuticle, rolled leaves).' },
+      { code: '18.3', tier: 'Extended', text: 'Compare natural selection (survival of best-adapted alleles) with artificial selective breeding.' },
+    ],
+    controls: [
+      { id: 'sootLevel', label: 'Woodland Bark Soot Cover', unit: '%', min: 0, max: 100, step: 10, defaultValue: 85 },
+      { id: 'generations', label: 'Elapsed Generations', unit: 'gen', min: 1, max: 15, step: 1, defaultValue: 2 },
+    ],
+    missionGoalDescription: 'Restore clean pale bark (soot ≤ 20%) and simulate ≥ 8 generations so natural selection shifts pale moth frequency ≥ 80%.',
+    quiz: [
+      {
+        tier: 'Core',
+        question: 'Which trait is an example of discontinuous variation controlled mainly by genes alone?',
+        options: ['Human height', 'Leaf surface area', 'ABO blood group', 'Body mass'],
+        correctIndex: 2,
+        explanation: 'ABO blood group falls into distinct categories (A, B, AB, O) with no intermediates.',
+      },
+      {
+        tier: 'Extended',
+        question: 'How do sunken stomata inside leaf hairs help desert xerophytes survive?',
+        options: [
+          'They attract pollinators',
+          'They trap moist still air outside stomata, lowering the diffusion gradient and cutting transpiration loss',
+          'They increase root pressure',
+          'They absorb nitrogen gas directly',
+        ],
+        correctIndex: 1,
+        explanation: 'Trapping humid boundary air reduces water vapour evaporation out of the leaf.',
+      },
+    ],
+    worldOffset: [7, -1],
+  },
+  {
+    id: 'B19',
+    code: 'IGCSE Bio 0610-19',
+    discipline: 'biology',
+    districtId: 'conservatory',
+    title: 'Organisms, Energy Flow & Nutrient Cycles',
+    questTitle: 'Saltmarsh Trophic Pyramid & Nitrogen Cycle',
+    npcName: 'Dr. Linnea Vance',
+    npcRole: 'Ecosystem Ecologist',
+    everydayScenario:
+      'Only ~10% of energy passes from saltmarsh seagrass to crabs to ospreys—explaining why top predators are scarce—while nitrifying bacteria recycle wastes back to plants.',
+    questBrief:
+      'Boost primary producer biomass and active nitrifying bacteria so the 3D trophic pyramid sustains top osprey predators (≥ 40 kJ/m²·yr) without collapsing.',
+    keyEquations: [
+      '~10% energy transfer per trophic level (90% lost via heat, movement, faeces)',
+      'Nitrogen cycle: N₂ —(fixation)→ NH₄⁺ —(nitrifying)→ NO₃⁻ —(denitrifying)→ N₂',
+    ],
+    objectives: [
+      { code: '19.1–19.2', tier: 'Core', text: 'Construct food webs, pyramids of numbers, biomass and energy; explain why food chains rarely exceed 4–5 levels.' },
+      { code: '19.3', tier: 'Extended', text: 'Trace Carbon cycle (photosynthesis, respiration, combustion, decomposition) and Nitrogen cycle (fixation, nitrification, denitrification).' },
+      { code: '19.4', tier: 'Extended', text: 'Interpret sigmoid population curves (lag, log, stationary, death phases) and limiting factors.' },
+    ],
+    controls: [
+      { id: 'producerNPP', label: 'Seagrass Primary Energy', unit: '×10³ kJ', min: 10, max: 60, step: 5, defaultValue: 15 },
+      { id: 'nitrifyingPct', label: 'Soil Nitrifying Bacteria', unit: '%', min: 10, max: 100, step: 10, defaultValue: 25 },
+    ],
+    missionGoalDescription: 'Restore seagrass primary productivity (≥ 45×10³ kJ) and nitrifying soil bacteria (≥ 70%) to support ≥ 45 kJ at the 4th osprey trophic level.',
+    quiz: [
+      {
+        tier: 'Core',
+        question: 'Why is a pyramid of energy ALWAYS shaped with a wide base and narrow top, never inverted?',
+        options: [
+          'Predators eat faster than plants',
+          'At every trophic transfer, ~90% of energy is lost as heat in respiration, movement and undigested waste',
+          'Decomposers destroy sunlight',
+          'Producers weigh less than carnivores',
+        ],
+        correctIndex: 1,
+        explanation: 'Energy cannot be recycled; losses at each trophic step guarantee less energy flows to higher consumers.',
+      },
+      {
+        tier: 'Extended',
+        question: 'Which bacteria convert ammonium ions into absorbable nitrate ions in aerated soil?',
+        options: ['Denitrifying bacteria', 'Nitrifying bacteria', 'Anaerobic yeast', 'Lactobacillus'],
+        correctIndex: 1,
+        explanation: 'Nitrifying bacteria oxidise NH₄⁺ → NO₂⁻ → NO₃⁻, which root hairs absorb by active transport.',
+      },
+    ],
+    worldOffset: [0, -7],
+  },
+  {
+    id: 'B20',
+    code: 'IGCSE Bio 0610-20',
+    discipline: 'biology',
+    districtId: 'clinic',
+    title: 'Biotechnology & Genetic Modification',
+    questTitle: 'BioLab Recombinant Insulin Fermenter',
+    npcName: 'Dr. Amara Okafor',
+    npcRole: 'Biotech Director',
+    everydayScenario:
+      'Instead of harvesting animal pancreases, Veridia’s BioLab inserts the human insulin gene into bacterial plasmids using restriction enzymes and grows them in sterile fermenters.',
+    questBrief:
+      'Spliced plasmids are loaded—now balance cooling jacket temperature (35–37 °C), pH buffer (6.8–7.2), and impeller aeration to maximise insulin yield ≥ 90%.',
+    keyEquations: [
+      'Restriction enzyme cuts sticky ends → DNA ligase joins human gene + plasmid',
+      'Fermenter controls: Temperature cooling jacket, pH probes, sterile O₂ sparger',
+    ],
+    objectives: [
+      { code: '20.1–20.2', tier: 'Core', text: 'Explain uses of yeast (bread/biofuel), pectinase (clear juice) and lactase (lactose-free milk) in industry.' },
+      { code: '20.2.4', tier: 'Core', text: 'Explain fermenter design: cooling jacket, paddles, sterile air supply, nutrient feed and pH monitors.' },
+      { code: '20.3', tier: 'Extended', text: 'Describe genetic modification using restriction enzymes (sticky ends) and DNA ligase to insert human insulin genes into bacteria.' },
+    ],
+    controls: [
+      { id: 'coolingTempC', label: 'Cooling Jacket Temp', unit: '°C', min: 20, max: 55, step: 1, defaultValue: 50 },
+      { id: 'fermenterPh', label: 'Buffer pH', unit: 'pH', min: 4.5, max: 9.0, step: 0.5, defaultValue: 5.0 },
+      { id: 'impellerO2', label: 'Sterile Air & Impeller', unit: '%', min: 10, max: 100, step: 10, defaultValue: 30 },
+    ],
+    missionGoalDescription: 'Hold fermenter at 35–38 °C, pH 6.8–7.2, and ≥ 80% sterile aeration to reach ≥ 90% recombinant human insulin yield.',
+    quiz: [
+      {
+        tier: 'Core',
+        question: 'Why does an industrial fermenter need a cold-water cooling jacket around the tank?',
+        options: [
+          'To freeze the bacteria solid',
+          'Microbial respiration releases heat; without cooling, rising temperature would denature bacterial enzymes',
+          'To condense nitrogen gas',
+          'To sterilise glass windows',
+        ],
+        correctIndex: 1,
+        explanation: 'Dense multiplying cultures generate substantial metabolic heat that must be removed to stay near 37 °C.',
+      },
+      {
+        tier: 'Extended',
+        question: 'Which pair of enzymes cuts open a bacterial plasmid and seals the human insulin gene into it?',
+        options: [
+          'Amylase and Pepsin',
+          'Restriction enzyme (cuts complementary sticky ends) and DNA ligase (joins sugar-phosphate backbone)',
+          'Lipase and Catalase',
+          'Maltase and Urease',
+        ],
+        correctIndex: 1,
+        explanation: 'Restriction enzymes produce matching sticky ends; DNA ligase seals the recombinant plasmid.',
+      },
+    ],
+    worldOffset: [7, 0],
+  },
+  {
+    id: 'B21',
+    code: 'IGCSE Bio 0610-21',
+    discipline: 'biology',
+    districtId: 'conservatory',
+    title: 'Human Influences & Conservation',
+    questTitle: 'Stop Veridia River Eutrophication',
+    npcName: 'Dr. Linnea Vance',
+    npcRole: 'Conservation Lead',
+    everydayScenario:
+      'Upstream nitrate run-off triggers thick green algal blooms on Veridia River, blocking sunlight so submerged weeds die and decomposing bacteria strip dissolved O₂ from fish.',
+    questBrief:
+      'Cut farm fertiliser run-off, plant riparian reed buffers, and enforce sustainable net mesh size so river dissolved oxygen rebounds ≥ 8.0 mg/L and fish stocks recover.',
+    keyEquations: [
+      'Eutrophication: Nitrate ↑ → Algal bloom → Light blocked → Plants die → Decomposers respire O₂ ↓ → Fish die',
+    ],
+    objectives: [
+      { code: '21.1–21.2', tier: 'Core', text: 'Assess monoculture/deforestation impacts on biodiversity, flooding and soil erosion.' },
+      { code: '21.3', tier: 'Extended', text: 'Explain eutrophication sequence from untreated sewage/fertiliser run-off and biological oxygen demand.' },
+      { code: '21.4', tier: 'Extended', text: 'Evaluate sustainable fishing quotas/mesh sizes, seed banks, captive breeding and habitat corridors.' },
+    ],
+    controls: [
+      { id: 'nitrateRunoff', label: 'Farm Fertiliser Run-Off', unit: '%', min: 5, max: 100, step: 5, defaultValue: 90 },
+      { id: 'reedBufferPct', label: 'Riparian Reed Buffer Strip', unit: '%', min: 0, max: 100, step: 10, defaultValue: 10 },
+      { id: 'netMeshMm', label: 'Fishery Net Mesh Size', unit: 'mm', min: 20, max: 110, step: 10, defaultValue: 30 },
+    ],
+    missionGoalDescription: 'Slash fertiliser run-off ≤ 25%, build ≥ 70% reed buffer, and widen net mesh ≥ 80 mm so river dissolved O₂ ≥ 8.0 mg/L & biodiversity ≥ 85%.',
+    quiz: [
+      {
+        tier: 'Core',
+        question: 'During eutrophication, what directly removes most of the dissolved oxygen from the river water?',
+        options: [
+          'Algae breathing out nitrogen',
+          'Aerobic decomposer bacteria multiplying rapidly and respiring dead plants and algae',
+          'Fish swimming faster',
+          'Sunlight boiling the surface',
+        ],
+        correctIndex: 1,
+        explanation: 'When shaded plants and algae die, aerobic bacteria feed on them and consume dissolved oxygen in respiration.',
+      },
+      {
+        tier: 'Extended',
+        question: 'Why does increasing fishing-net mesh size help sustain long-term fish populations?',
+        options: [
+          'Juvenile fish escape through wider mesh and survive to reach breeding age before capture',
+          'Large mesh traps more plankton',
+          'It eliminates all predators',
+          'It lowers river nitrate levels',
+        ],
+        correctIndex: 0,
+        explanation: 'Letting immature fish escape preserves reproductive stock for future generations.',
+      },
+    ],
+    worldOffset: [-4, -6],
+  },
+];

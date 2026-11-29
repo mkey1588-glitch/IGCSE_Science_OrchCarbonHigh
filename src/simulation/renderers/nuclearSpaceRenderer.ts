@@ -1,0 +1,143 @@
+import * as THREE from 'three';
+import { LabSceneController } from './types';
+import { createGlassMaterial, createGlowMaterial, createMetalMaterial, createStudioPedestal } from './labUtils';
+import { SimulationOutput } from '../../types/science';
+
+export function buildNuclearSpaceScene(
+  moduleId: string,
+  initialParams: Record<string, number>,
+  _initialSim: SimulationOutput
+): LabSceneController {
+  const group = new THREE.Group();
+  group.add(createStudioPedestal(0x6366f1));
+  let params = { ...initialParams };
+  const stage = new THREE.Group();
+  group.add(stage);
+
+  if (moduleId === 'P10') {
+    // Radioisotope Emitter + Swappable Paper/Al/Lead Shield + Geiger Tube + Particle Beam
+    const emitter = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.45, 0.9, 20), createGlowMaterial(0xa855f7, 1.1));
+    emitter.rotation.z = Math.PI / 2;
+    emitter.position.set(-2.1, 1.4, 0);
+    stage.add(emitter);
+
+    const shieldMat = createMetalMaterial(0x94a3b8, 0.35, 0.8);
+    const shield = new THREE.Mesh(new THREE.BoxGeometry(0.25, 1.8, 1.5), shieldMat);
+    shield.position.set(0, 1.4, 0);
+    stage.add(shield);
+
+    const detector = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 1.0, 20), createMetalMaterial(0x334155, 0.4, 0.8));
+    detector.rotation.z = Math.PI / 2;
+    detector.position.set(2.1, 1.4, 0);
+    stage.add(detector);
+
+    const particles = Array.from({ length: 14 }, () => {
+      const p = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 10), createGlowMaterial(0x38bdf8, 1.8));
+      stage.add(p);
+      return p;
+    });
+
+    return {
+      group,
+      updateParams(n) { params = { ...n }; },
+      tick(_dt, elapsed, sim) {
+        const sh = Math.round(params.shieldMaterial ?? 0);
+        const em = Math.round(params.emissionType ?? 2);
+        const dose = Number(sim.visualState.dosePct ?? 100);
+        shield.visible = sh > 0;
+        if (sh === 1) {
+          shieldMat.color.setHex(0xf8fafc);
+          shield.scale.x = 0.25;
+        } else if (sh === 2) {
+          shieldMat.color.setHex(0xcbd5e1);
+          shield.scale.x = 0.7;
+        } else {
+          shieldMat.color.setHex(0x334155);
+          shield.scale.x = 1.6;
+        }
+        const passFrac = dose / 100;
+        particles.forEach((p, idx) => {
+          const t = (elapsed * 1.6 + idx * 0.14) % 1;
+          const blocked = idx / particles.length >= passFrac;
+          const maxX = blocked && sh > 0 ? 0.0 : 2.1;
+          const x = -1.7 + t * (maxX + 1.7);
+          p.visible = !blocked || x <= 0;
+          p.position.set(x, 1.4 + Math.sin(idx * 2.1) * 0.12, Math.cos(idx * 1.7) * 0.12);
+          (p.material as THREE.MeshStandardMaterial).color.setHex(em === 0 ? 0xf59e0b : em === 1 ? 0x38bdf8 : 0xa855f7);
+        });
+      },
+    };
+  }
+
+  if (moduleId === 'P11') {
+    // Glowing Sun + 23.5° Tilted Rotating Earth + Orbiting Weather Satellite
+    const sun = new THREE.Mesh(new THREE.SphereGeometry(0.85, 28, 28), createGlowMaterial(0xfbbf24, 1.9));
+    sun.position.set(-2.0, 1.7, 0);
+    stage.add(sun);
+
+    const earthPivot = new THREE.Group();
+    earthPivot.position.set(1.1, 1.7, 0);
+    const earth = new THREE.Mesh(new THREE.SphereGeometry(0.65, 28, 28), new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.45 }));
+    const axis = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.8, 8), createGlowMaterial(0xf8fafc, 1.1));
+    earthPivot.add(earth, axis);
+    stage.add(earthPivot);
+
+    const sat = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.14, 0.36), createGlowMaterial(0x38bdf8, 1.6));
+    stage.add(sat);
+
+    return {
+      group,
+      updateParams(n) { params = { ...n }; },
+      tick(_dt, elapsed) {
+        const tilt = params.axialTiltDeg ?? 0;
+        const rad = params.orbitRadiusKm ?? 10;
+        earthPivot.rotation.z = THREE.MathUtils.degToRad(-tilt);
+        earth.rotation.y = elapsed * 0.9;
+        const rOrbit = 0.85 + (rad / 42) * 1.05;
+        const spd = 2.6 - (rad / 42) * 1.4;
+        sat.position.set(1.1 + Math.cos(elapsed * spd) * rOrbit, 1.7, Math.sin(elapsed * spd) * rOrbit);
+        sat.lookAt(1.1, 1.7, 0);
+      },
+    };
+  }
+
+  // P12: Morphing Stellar Core (White Dwarf vs Supernova/Black Hole) + Expanding Galaxy Ring
+  const starMat = createGlowMaterial(0xfbbf24, 1.7);
+  const star = new THREE.Mesh(new THREE.SphereGeometry(0.85, 32, 32), starMat);
+  star.position.y = 1.75;
+  stage.add(star);
+
+  const accretion = new THREE.Mesh(new THREE.TorusGeometry(1.45, 0.12, 14, 48), createGlowMaterial(0xf43f5e, 1.6));
+  accretion.rotation.x = Math.PI / 2.4;
+  accretion.position.y = 1.75;
+  stage.add(accretion);
+
+  const galaxies = Array.from({ length: 10 }, (_, i) => {
+    const g = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 12), createGlowMaterial(0xef4444, 1.4));
+    const a = (i / 10) * Math.PI * 2;
+    g.userData.ang = a;
+    stage.add(g);
+    return g;
+  });
+
+  return {
+    group,
+    updateParams(n) { params = { ...n }; },
+    tick(_dt, elapsed) {
+      const mass = params.starMassSolar ?? 1;
+      const dist = params.galaxyDistMly ?? 100;
+      const highMass = mass > 10;
+      starMat.color.setHex(highMass ? 0x09090b : 0xfde047);
+      starMat.emissive.setHex(highMass ? 0x6366f1 : 0xf59e0b);
+      star.scale.setScalar(highMass ? 0.65 : 0.9 + Math.sin(elapsed * 2) * 0.06);
+      accretion.visible = highMass;
+      accretion.rotation.z = elapsed * 1.6;
+      const spread = 1.3 + (dist / 1000) * 1.8;
+      galaxies.forEach((g, idx) => {
+        const a = (g.userData.ang as number) + elapsed * 0.25;
+        g.position.set(Math.cos(a) * spread, 1.75 + Math.sin(idx) * 0.45, Math.sin(a) * spread);
+      });
+      void createGlassMaterial;
+    },
+  };
+}
