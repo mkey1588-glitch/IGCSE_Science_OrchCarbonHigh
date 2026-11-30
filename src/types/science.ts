@@ -31,6 +31,7 @@ export type AssessmentTier = 'Core' | 'Extended';
 export interface LearningObjective {
   code: string;
   tier: AssessmentTier;
+  tierBadgeLabel?: string;
   text: string;
   syllabusRef?: string;
 }
@@ -157,4 +158,6 @@ export interface GameSaveState {
 export interface RewardResult {
   awardedXp: number;
   alreadyCompleted: boolean;
+  persisted: boolean;
+  storageError?: string;
 }

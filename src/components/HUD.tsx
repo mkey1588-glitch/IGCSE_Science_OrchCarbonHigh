@@ -300,12 +300,18 @@ export const HUD: React.FC<HUDProps> = ({
               {lastScanReward && (
                 <span
                   className={`text-[10px] font-mono-tech px-2 py-0.5 rounded-full shrink-0 ${
-                    lastScanReward.alreadyCompleted
+                    !lastScanReward.persisted
+                      ? 'bg-rose-500/25 text-rose-200 border border-rose-400/50'
+                      : lastScanReward.alreadyCompleted
                       ? 'bg-slate-800 text-slate-300'
                       : 'bg-emerald-500/20 text-emerald-300'
                   }`}
                 >
-                  {lastScanReward.alreadyCompleted ? 'Logged (+0 XP)' : `+${lastScanReward.awardedXp} XP`}
+                  {!lastScanReward.persisted
+                    ? `+${lastScanReward.awardedXp} XP (Not Saved!)`
+                    : lastScanReward.alreadyCompleted
+                    ? 'Logged (+0 XP)'
+                    : `+${lastScanReward.awardedXp} XP`}
                 </span>
               )}
             </div>

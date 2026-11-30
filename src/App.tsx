@@ -14,6 +14,8 @@ import { audioEngine } from './audio/audioEngine';
 export default function App() {
   const {
     save,
+    storageWarning,
+    retryPersistSave,
     startGame,
     completeModule,
     completeCoreModule,
@@ -124,6 +126,23 @@ export default function App() {
 
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-[#060913]">
+      {storageWarning && (
+        <div
+          role="alert"
+          aria-live="assertive"
+          className="fixed top-2 left-1/2 -translate-x-1/2 z-[60] max-w-xl w-[92vw] px-4 py-2.5 rounded-2xl bg-rose-950/95 border border-rose-400/70 text-rose-100 text-xs flex items-center justify-between gap-3 shadow-xl"
+        >
+          <span>{storageWarning}</span>
+          <button
+            type="button"
+            onClick={retryPersistSave}
+            className="px-2.5 py-1 rounded-lg bg-rose-400 text-slate-950 font-bold shrink-0 cursor-pointer"
+          >
+            Retry Save
+          </button>
+        </div>
+      )}
+
       {/* Background Overworld & HUD layer made inert while any modal dialog is open */}
       <div
         data-world-layer
@@ -132,6 +151,7 @@ export default function App() {
         aria-hidden={modalOpen || undefined}
       >
         <OverworldCanvas
+          initialDistrict={save.activeDistrict}
           paused={modalOpen}
           timeOfDay={save.timeOfDay}
           completedModules={save.completedModules}

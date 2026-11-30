@@ -302,11 +302,20 @@ export const SynthesisCrisisModal: React.FC<SynthesisCrisisModalProps> = ({
                 <LiveTelemetryChart graph={sim.graph} accentColor="#f59e0b" />
 
                 {resolutionOutcome && (
-                  <div role="status" className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-400/40 text-xs text-emerald-200 flex items-center justify-between gap-3">
+                  <div
+                    role={resolutionOutcome.persisted ? 'status' : 'alert'}
+                    className={`p-3 rounded-xl border text-xs flex items-center justify-between gap-3 ${
+                      resolutionOutcome.persisted
+                        ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200'
+                        : 'bg-rose-500/20 border-rose-400/60 text-rose-100'
+                    }`}
+                  >
                     <span>
-                      {resolutionOutcome.alreadyCompleted
+                      {!resolutionOutcome.persisted
+                        ? `Progress could not be durably saved (${resolutionOutcome.storageError ?? 'browser storage error'}). Session-only in this tab.`
+                        : resolutionOutcome.alreadyCompleted
                         ? 'Already resolved — replay verified (+0 XP additional).'
-                        : `Town crisis resolved! (+${resolutionOutcome.awardedXp} XP awarded).`}
+                        : `Town crisis resolved! (+${resolutionOutcome.awardedXp} XP awarded, durably saved).`}
                     </span>
                     <button
                       type="button"

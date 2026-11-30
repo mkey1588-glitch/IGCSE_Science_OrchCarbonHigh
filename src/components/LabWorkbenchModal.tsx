@@ -65,6 +65,8 @@ export const LabWorkbenchModal: React.FC<LabWorkbenchModalProps> = ({
   const [submissionOutcome, setSubmissionOutcome] = useState<{
     awardedXp: number;
     alreadyCompleted: boolean;
+    persisted: boolean;
+    storageError?: string;
     tier: AssessmentTier;
   } | null>(null);
   const [activeTab, setActiveTab] = useState<'experiment' | 'objectives' | 'synapses'>('experiment');
@@ -309,6 +311,8 @@ export const LabWorkbenchModal: React.FC<LabWorkbenchModalProps> = ({
       setSubmissionOutcome({
         awardedXp: res.awardedXp,
         alreadyCompleted: res.alreadyCompleted,
+        persisted: res.persisted,
+        storageError: res.storageError,
         tier: assessmentTier,
       });
     } else {
@@ -755,12 +759,25 @@ export const LabWorkbenchModal: React.FC<LabWorkbenchModalProps> = ({
                         )}
 
                         {submissionOutcome && (
-                          <div role="status" className="p-2.5 rounded-xl bg-emerald-500/15 border border-emerald-400/40 text-[11px] text-emerald-200">
-                            {submissionOutcome.alreadyCompleted
-                              ? `Already mastered — replay verified (+0 XP additional).`
-                              : submissionOutcome.tier === 'Core'
-                              ? `Core path completed! (+${submissionOutcome.awardedXp} XP · Zero Supplement credit granted). Switch to Full (Core + Supplement) anytime to earn the remaining Supplement mastery.`
-                              : `Full mastery unlocked! (+${submissionOutcome.awardedXp} XP).`}
+                          <div
+                            role={submissionOutcome.persisted ? 'status' : 'alert'}
+                            className={`p-2.5 rounded-xl border text-[11px] ${
+                              submissionOutcome.persisted
+                                ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200'
+                                : 'bg-rose-500/20 border-rose-400/60 text-rose-100'
+                            }`}
+                          >
+                            {!submissionOutcome.persisted ? (
+                              <>
+                                Progress could not be durably saved ({submissionOutcome.storageError ?? 'browser storage error'}). Recorded in this tab only (+{submissionOutcome.awardedXp} XP session-only; reload would lose changes).
+                              </>
+                            ) : submissionOutcome.alreadyCompleted ? (
+                              `Already mastered — replay verified (+0 XP additional, durably saved).`
+                            ) : submissionOutcome.tier === 'Core' ? (
+                              `Core path completed! (+${submissionOutcome.awardedXp} XP · Zero Supplement credit granted, durably saved). Switch to Full (Core + Supplement) anytime to earn the remaining Supplement mastery.`
+                            ) : (
+                              `Full mastery unlocked! (+${submissionOutcome.awardedXp} XP, durably saved).`
+                            )}
                           </div>
                         )}
 
@@ -847,12 +864,14 @@ export const LabWorkbenchModal: React.FC<LabWorkbenchModalProps> = ({
                       >
                         <span
                           className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
-                            lo.tier === 'Extended'
+                            lo.tierBadgeLabel?.includes('Core') && lo.tierBadgeLabel?.includes('Supplement')
+                              ? 'bg-amber-500/20 text-amber-200 border border-amber-400/30'
+                              : lo.tier === 'Extended'
                               ? 'bg-purple-500/20 text-purple-300'
                               : 'bg-sky-500/20 text-sky-300'
                           }`}
                         >
-                          {lo.tier === 'Extended' ? 'Supplement' : 'Core'}
+                          {lo.tierBadgeLabel ?? (lo.tier === 'Extended' ? 'Supplement' : 'Core')}
                         </span>
                         <div>
                           <span className="font-mono-tech text-[11px] text-slate-400 mr-1.5">

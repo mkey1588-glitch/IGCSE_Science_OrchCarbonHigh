@@ -557,7 +557,7 @@ export const CHEMISTRY_MODULES: ScienceModule[] = [
       'HCl(aq) + NaOH(aq) → NaCl(aq) + H₂O(l)  |  H⁺(aq) + OH⁻(aq) → H₂O(l) (Supplement)',
       'Ideal 25 °C model: complete dissociation, Kw = 1.0 × 10⁻¹⁴, V_total = 25.0 + V_NaOH cm³',
     ],
-    syllabusMappingNote: 'Verified against Cambridge IGCSE Chemistry 0620 (2026–2028) 7.1–7.3, 12.3 & Co-ordinated Sciences 0654 (2025–2027) C7.1–C7.3.',
+    syllabusMappingNote: 'Verified against Cambridge IGCSE Chemistry 0620 (2026–2028) 7.1–7.3, 12.2 & Co-ordinated Sciences 0654 (2025–2027) C7.1–C7.3, C12.2.',
     objectives: [
       { code: '7.1a', syllabusRef: '0620 (2026–2028) 7.1 · 0654 (2025–2027) C7.1', tier: 'Core', text: 'Identify aqueous H⁺ ions in acids and OH⁻ ions in alkalis, compare pH via universal indicator, and write characteristic reactions with metals, bases and carbonates.' },
       { code: '7.1b', syllabusRef: '0620 (2026–2028) 7.1 · 0654 (2025–2027) C7.1', tier: 'Extended', text: 'Define acids as proton (H⁺) donors and bases as proton acceptors, distinguish strong vs weak acids, and write H⁺(aq) + OH⁻(aq) → H₂O(l).' },
@@ -580,15 +580,15 @@ export const CHEMISTRY_MODULES: ScienceModule[] = [
     quiz: [
       {
         tier: 'Core',
-        question: 'Why must a neutralisation experiment between aqueous sodium hydroxide and hydrochloric acid use an indicator or pH meter first, whereas copper(II) oxide does not?',
+        question: 'In an acid–base titration of HCl(aq) with NaOH(aq) using phenolphthalein (0620 12.2 / 0654 C12.2), how does the visible indicator endpoint compare with exact equivalence?',
         options: [
-          'Copper(II) oxide turns phenolphthalein purple',
-          'Both NaOH(aq) and HCl(aq) are colourless solutions, so an indicator shows when exact neutralisation occurs before repeating without indicator to crystallise pure salt',
-          'Hydrochloric acid does not contain hydrogen ions',
-          'Sodium chloride is insoluble and precipitates immediately',
+          'Phenolphthalein turns deep pink at pH 2.0 before any alkali is added',
+          'Exact equivalence is neutral (pH 7.00, colourless), whereas the visible phenolphthalein endpoint occurs slightly alkaline (pH 8.2–10.0) on the steep jump just past equivalence',
+          'Indicator endpoint and exact stoichiometric equivalence always occur at the exact same pH of 4.0',
+          'An indicator is unnecessary because NaCl precipitates as a black solid at pH 7.00',
         ],
         correctIndex: 1,
-        explanation: 'Core 0620 7.3 / 12.3: when reacting two soluble solutions (alkali + acid), there is no excess solid to filter off, so an indicator identifies the exact endpoint volume.',
+        explanation: 'Core 0620 12.2 / 0654 C12.2: titration indicators change colour across a transition range (endpoint, pH 8.2–10.0 for phenolphthalein), distinct from exact stoichiometric equivalence (n(H⁺) = n(OH⁻) at pH 7.00, where phenolphthalein stays colourless).',
       },
       {
         tier: 'Core',

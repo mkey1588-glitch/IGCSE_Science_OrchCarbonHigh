@@ -1,7 +1,9 @@
 import { DistrictId, GameSaveState, RewardResult, TimeOfDay } from '../types/science';
 
-export const STORAGE_KEY = 'synapse_veridia_save_v1';
-export const SYNC_CHANNEL_NAME = 'synapse_veridia_save_sync_v1';
+export const LEGACY_STORAGE_KEY_V1 = 'synapse_veridia_save_v1';
+export const STORAGE_KEY_V2 = 'synapse_veridia_save_v2';
+export const STORAGE_KEY = STORAGE_KEY_V2;
+export const SYNC_CHANNEL_NAME = 'synapse_veridia_save_sync_v2';
 
 export const DEFAULT_SAVE: GameSaveState = {
   completedModules: [],
@@ -20,6 +22,11 @@ export const DEFAULT_SAVE: GameSaveState = {
 
 export interface SaveTransactionResult extends RewardResult {
   save: GameSaveState;
+}
+
+export interface StorageWriteOutcome {
+  persisted: boolean;
+  storageError?: string;
 }
 
 function dedupeIds(list: unknown): string[] {
@@ -84,7 +91,6 @@ export function normalizeSave(raw: unknown): GameSaveState {
   if (parsed.rewardLedger && typeof parsed.rewardLedger === 'object') {
     rewardLedger = sanitizeLedger(parsed.rewardLedger);
   } else {
-    // Upgrade legacy v1 save cleanly while preserving all earned XP (including bonuses)
     rewardLedger = {};
     for (const id of completedModules) {
       rewardLedger[`module:${id}`] = 120;
@@ -99,7 +105,10 @@ export function normalizeSave(raw: unknown): GameSaveState {
       rewardLedger[`landmark:${id}`] = 40;
     }
     const baseSum = sumRewardLedger(rewardLedger);
-    const legacyXp = typeof parsed.xp === 'number' && Number.isFinite(parsed.xp) ? Math.max(0, Math.round(parsed.xp)) : baseSum;
+    const legacyXp =
+      typeof parsed.xp === 'number' && Number.isFinite(parsed.xp)
+        ? Math.max(0, Math.round(parsed.xp))
+        : baseSum;
     if (legacyXp > baseSum) {
       rewardLedger['legacy:v1_bonus'] = legacyXp - baseSum;
     }
@@ -123,17 +132,22 @@ export function normalizeSave(raw: unknown): GameSaveState {
 }
 
 /**
- * Merges an external/disk snapshot with an in-memory snapshot.
+ * Merges an external/disk v2 snapshot with an in-memory snapshot.
  * - Higher resetEpoch always wins (preserves explicit intentional resets).
- * - Under matching epochs, preferences come from `disk` (preserving latest other-tab prefs),
- *   progress arrays take a set union, and `rewardLedger` takes `disk` precedence per reward key
- *   so independent and near-simultaneous writes preserve all distinct rewards without double-crediting.
+ * - Harbor location (`activeDistrict`) remains local to each tab (`mem.activeDistrict`).
+ * - Global prefs (`muted`, `timeOfDay`, `educatorUnlockAll`) come from `disk`.
+ * - Monotonic progress arrays take a set union; `rewardLedger` takes `disk` precedence
+ *   on colliding keys so distinct concurrent rewards survive and duplicate attempts pay once.
  */
 export function mergeWithDiskSave(disk: GameSaveState, mem: GameSaveState): GameSaveState {
   const diskEpoch = disk.resetEpoch ?? 0;
   const memEpoch = mem.resetEpoch ?? 0;
-  if (diskEpoch > memEpoch) return normalizeSave(disk);
-  if (memEpoch > diskEpoch) return normalizeSave(mem);
+  if (diskEpoch > memEpoch) {
+    return { ...normalizeSave(disk), activeDistrict: normalizeDistrict(mem.activeDistrict) };
+  }
+  if (memEpoch > diskEpoch) {
+    return normalizeSave(mem);
+  }
 
   const completedModules = dedupeIds([...disk.completedModules, ...mem.completedModules]);
   const completedSet = new Set(completedModules);
@@ -156,7 +170,7 @@ export function mergeWithDiskSave(disk: GameSaveState, mem: GameSaveState): Game
     coreCompletedModules,
     completedSyntheses,
     discoveredLandmarks,
-    activeDistrict: disk.activeDistrict,
+    activeDistrict: normalizeDistrict(mem.activeDistrict),
     timeOfDay: disk.timeOfDay,
     educatorUnlockAll: disk.educatorUnlockAll,
     muted: disk.muted,
@@ -167,42 +181,86 @@ export function mergeWithDiskSave(disk: GameSaveState, mem: GameSaveState): Game
   };
 }
 
-export function readSaveFromStorage(storage: Pick<Storage, 'getItem'>): GameSaveState {
+/**
+ * Authoritative Upgrade & Isolation Rule:
+ * - If `STORAGE_KEY_V2` (`synapse_veridia_save_v2`) exists, ONLY `v2` is authoritative;
+ *   any writes to `LEGACY_STORAGE_KEY_V1` (`synapse_veridia_save_v1`) from still-open
+ *   legacy tabs are ignored cleanly so they can never overwrite confirmed `v2` state.
+ * - If `STORAGE_KEY_V2` does not yet exist and `LEGACY_STORAGE_KEY_V1` is present, `v1` is
+ *   migrated once (preserving all completions, discoveries, XP, and preferences) and
+ *   persisted under `STORAGE_KEY_V2`.
+ */
+export function readSaveFromStorage(
+  storage: Pick<Storage, 'getItem'> & Partial<Pick<Storage, 'setItem'>>
+): { save: GameSaveState; persisted: boolean; storageError?: string } {
   try {
-    const raw = storage.getItem(STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_SAVE, rewardLedger: {} };
-    return normalizeSave(JSON.parse(raw));
-  } catch {
-    return { ...DEFAULT_SAVE, rewardLedger: {} };
+    const rawV2 = storage.getItem(STORAGE_KEY_V2);
+    if (rawV2) {
+      return { save: normalizeSave(JSON.parse(rawV2)), persisted: true };
+    }
+    const rawV1 = storage.getItem(LEGACY_STORAGE_KEY_V1);
+    if (rawV1) {
+      const migrated = normalizeSave(JSON.parse(rawV1));
+      if (storage.setItem) {
+        const writeOutcome = writeSaveToStorage(storage as Pick<Storage, 'getItem' | 'setItem'>, migrated);
+        return { save: migrated, ...writeOutcome };
+      }
+      return { save: migrated, persisted: true };
+    }
+    return { save: { ...DEFAULT_SAVE, rewardLedger: {} }, persisted: true };
+  } catch (err) {
+    return {
+      save: { ...DEFAULT_SAVE, rewardLedger: {} },
+      persisted: false,
+      storageError: err instanceof Error ? err.message : 'Unable to read saved progress',
+    };
   }
 }
 
-export function writeSaveToStorage(storage: Pick<Storage, 'setItem'>, state: GameSaveState): void {
+export function writeSaveToStorage(
+  storage: Pick<Storage, 'getItem' | 'setItem'>,
+  state: GameSaveState
+): StorageWriteOutcome {
   try {
-    storage.setItem(STORAGE_KEY, JSON.stringify(state));
-  } catch {
-    // Ignore storage quota errors
+    const serialized = JSON.stringify(state);
+    storage.setItem(STORAGE_KEY_V2, serialized);
+    const readBack = storage.getItem(STORAGE_KEY_V2);
+    if (readBack !== serialized) {
+      return {
+        persisted: false,
+        storageError: 'Storage verification mismatch after write',
+      };
+    }
+    return { persisted: true };
+  } catch (err) {
+    return {
+      persisted: false,
+      storageError: err instanceof Error ? err.message : 'Browser storage write failed',
+    };
   }
 }
 
 /**
- * Performs an atomic read-merge-mutate-write against `storage` so preference writes
- * never clobber progress written by another tab and concurrent completions merge cleanly.
+ * Performs an atomic read-merge-mutate-write against `STORAGE_KEY_V2`.
+ * Always returns `persisted` and any `storageError` so UI can surface durable-save failures.
  */
 export function transactSave(
   storage: Pick<Storage, 'getItem' | 'setItem'>,
   memSnapshot: GameSaveState,
   mutator: (base: GameSaveState) => SaveTransactionResult
 ): SaveTransactionResult {
-  const rawDisk = storage.getItem(STORAGE_KEY);
-  const base = rawDisk ? mergeWithDiskSave(readSaveFromStorage(storage), memSnapshot) : normalizeSave(memSnapshot);
+  const { save: diskSave, persisted: diskReadOk, storageError: readError } = readSaveFromStorage(storage);
+  const hasDiskData = Boolean(storage.getItem(STORAGE_KEY_V2));
+  const base = hasDiskData ? mergeWithDiskSave(diskSave, memSnapshot) : normalizeSave(memSnapshot);
   const res = mutator(base);
   const finalSave = normalizeSave(res.save);
-  writeSaveToStorage(storage, finalSave);
+  const writeOutcome = writeSaveToStorage(storage, finalSave);
   return {
     save: finalSave,
     awardedXp: res.awardedXp,
     alreadyCompleted: res.alreadyCompleted,
+    persisted: diskReadOk && writeOutcome.persisted,
+    storageError: writeOutcome.storageError ?? readError,
   };
 }
 
@@ -211,6 +269,7 @@ export function txStartGame(base: GameSaveState): SaveTransactionResult {
     save: { ...base, hasStarted: true },
     awardedXp: 0,
     alreadyCompleted: false,
+    persisted: true,
   };
 }
 
@@ -220,7 +279,7 @@ export function txCompleteModule(
   bonusMultiplier = 1
 ): SaveTransactionResult {
   if (base.completedModules.includes(moduleId)) {
-    return { save: base, awardedXp: 0, alreadyCompleted: true };
+    return { save: base, awardedXp: 0, alreadyCompleted: true, persisted: true };
   }
   const ledger = { ...(base.rewardLedger ?? {}) };
   const targetXp = Math.max(0, Math.round(120 * bonusMultiplier));
@@ -246,6 +305,7 @@ export function txCompleteModule(
     },
     awardedXp: gained,
     alreadyCompleted: false,
+    persisted: true,
   };
 }
 
@@ -257,7 +317,7 @@ export function txCompleteCoreModule(
   const alreadyCore = (base.coreCompletedModules ?? []).includes(moduleId);
   const alreadyFull = base.completedModules.includes(moduleId);
   if (alreadyCore || alreadyFull) {
-    return { save: base, awardedXp: 0, alreadyCompleted: true };
+    return { save: base, awardedXp: 0, alreadyCompleted: true, persisted: true };
   }
   const ledger = { ...(base.rewardLedger ?? {}) };
   const coreXp = Math.max(0, Math.round(80 * bonusMultiplier));
@@ -271,12 +331,13 @@ export function txCompleteCoreModule(
     },
     awardedXp: coreXp,
     alreadyCompleted: false,
+    persisted: true,
   };
 }
 
 export function txCompleteSynthesis(base: GameSaveState, synthesisId: string): SaveTransactionResult {
   if (base.completedSyntheses.includes(synthesisId)) {
-    return { save: base, awardedXp: 0, alreadyCompleted: true };
+    return { save: base, awardedXp: 0, alreadyCompleted: true, persisted: true };
   }
   const ledger = { ...(base.rewardLedger ?? {}), [`synthesis:${synthesisId}`]: 300 };
   return {
@@ -288,12 +349,13 @@ export function txCompleteSynthesis(base: GameSaveState, synthesisId: string): S
     },
     awardedXp: 300,
     alreadyCompleted: false,
+    persisted: true,
   };
 }
 
 export function txDiscoverLandmark(base: GameSaveState, landmarkId: string): SaveTransactionResult {
   if (base.discoveredLandmarks.includes(landmarkId)) {
-    return { save: base, awardedXp: 0, alreadyCompleted: true };
+    return { save: base, awardedXp: 0, alreadyCompleted: true, persisted: true };
   }
   const ledger = { ...(base.rewardLedger ?? {}), [`landmark:${landmarkId}`]: 40 };
   return {
@@ -305,6 +367,7 @@ export function txDiscoverLandmark(base: GameSaveState, landmarkId: string): Sav
     },
     awardedXp: 40,
     alreadyCompleted: false,
+    persisted: true,
   };
 }
 
@@ -313,6 +376,7 @@ export function txSetActiveDistrict(base: GameSaveState, districtId: DistrictId)
     save: base.activeDistrict === districtId ? base : { ...base, activeDistrict: districtId },
     awardedXp: 0,
     alreadyCompleted: false,
+    persisted: true,
   };
 }
 
@@ -323,6 +387,7 @@ export function txCycleTimeOfDay(base: GameSaveState): SaveTransactionResult {
     save: { ...base, timeOfDay: next },
     awardedXp: 0,
     alreadyCompleted: false,
+    persisted: true,
   };
 }
 
@@ -331,6 +396,7 @@ export function txToggleMuted(base: GameSaveState): SaveTransactionResult {
     save: { ...base, muted: !base.muted },
     awardedXp: 0,
     alreadyCompleted: false,
+    persisted: true,
   };
 }
 
@@ -339,6 +405,7 @@ export function txToggleEducatorUnlock(base: GameSaveState): SaveTransactionResu
     save: { ...base, educatorUnlockAll: !base.educatorUnlockAll },
     awardedXp: 0,
     alreadyCompleted: false,
+    persisted: true,
   };
 }
 
@@ -353,5 +420,6 @@ export function txResetProgress(prevEpoch = 0): SaveTransactionResult {
     },
     awardedXp: 0,
     alreadyCompleted: false,
+    persisted: true,
   };
 }

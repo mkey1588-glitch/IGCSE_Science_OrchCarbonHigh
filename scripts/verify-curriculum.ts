@@ -17,7 +17,10 @@ import {
 } from '../src/simulation/scienceMath';
 import {
   DEFAULT_SAVE,
+  LEGACY_STORAGE_KEY_V1,
+  STORAGE_KEY_V2,
   normalizeSave,
+  readSaveFromStorage,
   transactSave,
   txCompleteCoreModule,
   txCompleteModule,
@@ -232,9 +235,9 @@ function verify() {
   }
 
   // =========================================================================
-  // Round 1 Regression Checks (Findings 1-4 + P04 guard)
+  // Round 1 & Round 1.1 Regression Checks (Findings 1-4 + P04 guard)
   // =========================================================================
-  // Finding 1: Cross-tab save persistence, v1 migration, and replay idempotency
+  // Finding 1 & 1.1: Cross-tab save persistence, v1 -> v2 upgrade protection, failure reporting & replay idempotency
   {
     const store = new Map<string, string>();
     const mockStorage = {
@@ -248,33 +251,61 @@ function verify() {
       completedSyntheses: [],
       discoveredLandmarks: [],
       activeDistrict: 'kitchen',
-      timeOfDay: 'day',
-      educatorUnlockAll: false,
+      timeOfDay: 'sunset',
+      educatorUnlockAll: true,
       muted: false,
-      xp: 120,
+      xp: 138, // 120 + 18 legacy bonus
       hasStarted: true,
     };
-    mockStorage.setItem('synapse_veridia_save_v1', JSON.stringify(v1Seed));
-    const tabAMem = normalizeSave(JSON.parse(mockStorage.getItem('synapse_veridia_save_v1')!));
-    const tabBMem = normalizeSave(JSON.parse(mockStorage.getItem('synapse_veridia_save_v1')!));
-    // Tab A scans landmark -> 160 XP
-    const rA1 = transactSave(mockStorage, tabAMem, (b) => txDiscoverLandmark(b, 'lm-kitchen'));
-    if (rA1.save.xp !== 160 || rA1.awardedXp !== 40 || rA1.alreadyCompleted) {
-      fail(`Finding 1: expected 160 XP after landmark discovery, got ${rA1.save.xp}`);
+    mockStorage.setItem(LEGACY_STORAGE_KEY_V1, JSON.stringify(v1Seed));
+    const migrated = readSaveFromStorage(mockStorage);
+    if (
+      migrated.save.xp !== 138 ||
+      migrated.save.timeOfDay !== 'sunset' ||
+      !migrated.save.educatorUnlockAll ||
+      !store.has(STORAGE_KEY_V2)
+    ) {
+      fail(`Finding 1.1: v1->v2 migration failed to preserve IDs, XP, or prefs: ${JSON.stringify(migrated)}`);
     }
-    // Stale Tab B toggles muted -> must preserve Tab A's 160 XP and landmark
+
+    const tabAMem = normalizeSave(JSON.parse(store.get(STORAGE_KEY_V2)!));
+    const tabBMem = normalizeSave(JSON.parse(store.get(STORAGE_KEY_V2)!));
+    // Simulate a still-open legacy 364b062 tab overwriting LEGACY_STORAGE_KEY_V1 with 0 XP & muted:true
+    mockStorage.setItem(
+      LEGACY_STORAGE_KEY_V1,
+      JSON.stringify({ ...v1Seed, completedModules: [], xp: 0, muted: true })
+    );
+
+    // Tab A scans landmark -> 178 XP; must NOT read legacy v1 overwrite
+    const rA1 = transactSave(mockStorage, tabAMem, (b) => txDiscoverLandmark(b, 'lm-kitchen'));
+    if (rA1.save.xp !== 178 || rA1.awardedXp !== 40 || !rA1.persisted) {
+      fail(`Finding 1.1: expected 178 XP & persisted=true after landmark, got ${JSON.stringify(rA1)}`);
+    }
+    // Stale Tab B toggles muted -> must preserve Tab A's 178 XP and landmark
     const rB1 = transactSave(mockStorage, tabBMem, txToggleMuted);
-    if (rB1.save.xp !== 160 || !rB1.save.muted || !rB1.save.discoveredLandmarks.includes('lm-kitchen')) {
+    if (rB1.save.xp !== 178 || !rB1.save.muted || !rB1.save.discoveredLandmarks.includes('lm-kitchen')) {
       fail(`Finding 1: stale preference write clobbered progress: ${JSON.stringify(rB1.save)}`);
     }
+    // Storage write failure reporting
+    const failingStorage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: () => {
+        throw new Error('QuotaExceededError: mock storage full');
+      },
+    };
+    const failedTx = transactSave(failingStorage, rB1.save, (b) => txDiscoverLandmark(b, 'lm-clinic'));
+    if (failedTx.persisted || !failedTx.storageError?.includes('QuotaExceededError')) {
+      fail(`Finding 1.1: expected persisted=false with storageError on write failure: ${JSON.stringify(failedTx)}`);
+    }
+
     // Replaying same completion awards 0 XP
     const replayMod = transactSave(mockStorage, rA1.save, (b) => txCompleteModule(b, 'B06', 1));
-    if (replayMod.awardedXp !== 0 || !replayMod.alreadyCompleted || replayMod.save.xp !== 160) {
+    if (replayMod.awardedXp !== 0 || !replayMod.alreadyCompleted || replayMod.save.xp !== 178) {
       fail(`Finding 1: module replay must award 0 XP, got ${replayMod.awardedXp}`);
     }
     const replaySyn = transactSave(mockStorage, replayMod.save, (b) => txCompleteSynthesis(b, 'SYN-K1'));
     const replaySyn2 = transactSave(mockStorage, replayMod.save, (b) => txCompleteSynthesis(b, 'SYN-K1'));
-    if (replaySyn.awardedXp !== 300 || replaySyn2.awardedXp !== 0 || replaySyn2.save.xp !== 460) {
+    if (replaySyn.awardedXp !== 300 || replaySyn2.awardedXp !== 0 || replaySyn2.save.xp !== 478) {
       fail(`Finding 1: concurrent crisis award mismatch (${replaySyn.awardedXp}, ${replaySyn2.awardedXp})`);
     }
     // Core-only completion grants zero Supplement credit
@@ -290,7 +321,7 @@ function verify() {
     if (DEFAULT_SAVE.xp !== 0) fail('DEFAULT_SAVE baseline check failed');
   }
 
-  // Finding 2: C07 ideal titration stoichiometry, equivalence vs phenolphthalein endpoint
+  // Finding 2 & 1.1: C07 ideal titration stoichiometry, equivalence vs phenolphthalein endpoint & 12.2 ref
   {
     const ph245 = calculateC07TitrationPh(24.5, 0.10);
     const ph250 = calculateC07TitrationPh(25.0, 0.10);
@@ -313,12 +344,20 @@ function verify() {
         fail(`Finding 2: C07 graph point mismatch at acidStrength=${acidM}`);
       }
     }
+    const c07Mod = ALL_MODULES.find((m) => m.id === 'C07')!;
+    if (!c07Mod.syllabusMappingNote?.includes('12.2') || c07Mod.syllabusMappingNote?.includes('12.3')) {
+      fail(`Finding 1.1: C07 syllabusMappingNote must cite 12.2 (not 12.3): ${c07Mod.syllabusMappingNote}`);
+    }
+    if (!c07Mod.quiz[0].explanation.includes('12.2')) {
+      fail('Finding 1.1: C07 Q1 explanation must cite 12.2');
+    }
   }
 
-  // Finding 3: B06 single-formula agreement, limiting-factor separation & saturation
+  // Finding 3 & 1.1: B06 single-formula agreement, temperature constraint at 24 °C & saturation ceiling
   {
     const b12 = evaluateModuleSimulation('B06', { lampDistCm: 10, co2Pct: 0.12, tempC: 28 });
     const b16 = evaluateModuleSimulation('B06', { lampDistCm: 10, co2Pct: 0.16, tempC: 28 });
+    const b24 = evaluateModuleSimulation('B06', { lampDistCm: 10, co2Pct: 0.16, tempC: 24 });
     const pt12 = b12.graph.points.find((p) => p.x === 10);
     const pt16 = b16.graph.points.find((p) => p.x === 10);
     if (b12.metrics[1].value.includes('All Balanced') || b16.metrics[1].value.includes('All Balanced')) {
@@ -328,7 +367,13 @@ function verify() {
       fail(`Finding 3: B06 curve/marker discrepancy: 0.12=${pt12?.y}/${b12.graph.markerY}, 0.16=${pt16?.y}/${b16.graph.markerY}`);
     }
     if (b16.graph.markerY !== 60 || !b16.metrics[1].value.includes('Saturated')) {
-      fail(`Finding 3: B06 at 0.16% must report 60.0 saturation: ${JSON.stringify(b16.metrics)}`);
+      fail(`Finding 3: B06 at 0.16%, 28 °C must report 60.0 saturation: ${JSON.stringify(b16.metrics)}`);
+    }
+    if (b24.metrics[0].value !== '53.7 /min' || !b24.metrics[1].value.includes('Temperature') || b24.metrics[1].value.includes('Saturated')) {
+      fail(`Finding 1.1: B06 at 10 cm, 0.16%, 24 °C must report 53.7 /min with Temperature constraint (not Saturated): ${JSON.stringify(b24.metrics)}`);
+    }
+    if (!b24.scientificFeedback.includes('below the 60.0 /min model ceiling') || !b24.scientificFeedback.includes('24 °C')) {
+      fail(`Finding 1.1: B06 24 °C feedback must explain temperature effect and distinguish 60.0 /min ceiling: ${b24.scientificFeedback}`);
     }
     const rLow = computeB06Photosynthesis(45, 0.16, 28);
     if (!rLow.limitingFactor.includes('Light')) {
@@ -336,14 +381,17 @@ function verify() {
     }
   }
 
-  // Finding 4: B06 Core vs Supplement split (balanced equation must NOT be Core)
+  // Finding 4 & 1.1: B06 Core vs Supplement split (0654 B6.1(7-8) vs 0610 6.1(5-6))
   {
     const b06 = ALL_MODULES.find((m) => m.id === 'B06')!;
     const badCoreObj = b06.objectives.find((o) => o.tier === 'Core' && o.text.includes('6CO₂'));
     if (badCoreObj) fail('Finding 4: B06 still tags balanced symbol equation under Core');
     const b06CoreQs = b06.quiz.filter((q) => q.tier === 'Core');
     const b06ExtQs = b06.quiz.filter((q) => q.tier === 'Extended');
-    if (b06CoreQs.length < 2 || b06ExtQs.length < 1) {
+    if (b06CoreQs.some((q) => q.question.toLowerCase().includes('nitrate') || q.question.toLowerCase().includes('balanced chemical'))) {
+      fail('Finding 1.1: B06 shared Core quiz must only assess content Core in BOTH 0654 and 0610');
+    }
+    if (b06CoreQs.length < 2 || b06ExtQs.length < 2) {
       fail('Finding 4: B06 needs both Core-only and Supplement questions');
     }
   }

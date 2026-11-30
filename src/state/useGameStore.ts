@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DistrictId, GameSaveState, RewardResult, TimeOfDay } from '../types/science';
 import { audioEngine } from '../audio/audioEngine';
 import {
   DEFAULT_SAVE,
   SaveTransactionResult,
-  STORAGE_KEY,
+  STORAGE_KEY_V2,
   SYNC_CHANNEL_NAME,
+  mergeWithDiskSave,
   readSaveFromStorage,
   transactSave,
   txCompleteCoreModule,
@@ -14,15 +15,39 @@ import {
   txCycleTimeOfDay,
   txDiscoverLandmark,
   txResetProgress,
-  txSetActiveDistrict,
   txStartGame,
   txToggleEducatorUnlock,
   txToggleMuted,
+  writeSaveToStorage,
 } from './savePersistence';
 
-function loadInitialSave(): GameSaveState {
-  if (typeof window === 'undefined') return { ...DEFAULT_SAVE, rewardLedger: {} };
-  return readSaveFromStorage(window.localStorage);
+const TAB_DISTRICT_KEY = 'synapse_tab_district_v2';
+const VALID_DISTRICTS: DistrictId[] = ['kitchen', 'conservatory', 'clinic', 'foundry', 'grid', 'observatory'];
+
+function loadInitialStore(): { save: GameSaveState; tabDistrict: DistrictId; storageWarning: string | null } {
+  if (typeof window === 'undefined') {
+    return { save: { ...DEFAULT_SAVE, rewardLedger: {} }, tabDistrict: 'kitchen', storageWarning: null };
+  }
+  const initial = readSaveFromStorage(window.localStorage);
+  let tabDistrict: DistrictId = initial.save.activeDistrict;
+  try {
+    const rawTab = window.sessionStorage.getItem(TAB_DISTRICT_KEY);
+    if (rawTab && VALID_DISTRICTS.includes(rawTab as DistrictId)) {
+      tabDistrict = rawTab as DistrictId;
+    } else {
+      window.sessionStorage.setItem(TAB_DISTRICT_KEY, tabDistrict);
+    }
+  } catch {
+    // Ignore sessionStorage errors
+  }
+  const warning = initial.persisted
+    ? null
+    : `Progress could not be durably saved to browser storage (${initial.storageError ?? 'storage error'}).`;
+  return {
+    save: { ...initial.save, activeDistrict: tabDistrict },
+    tabDistrict,
+    storageWarning: warning,
+  };
 }
 
 export function getScientistRank(xp: number): string {
@@ -35,27 +60,44 @@ export function getScientistRank(xp: number): string {
 }
 
 export function useGameStore() {
-  const [save, setSave] = useState<GameSaveState>(loadInitialSave);
+  const initial = useMemo(loadInitialStore, []);
+  const [persistedSave, setPersistedSave] = useState<GameSaveState>(initial.save);
+  const [tabDistrict, setTabDistrict] = useState<DistrictId>(initial.tabDistrict);
+  const [storageWarning, setStorageWarning] = useState<string | null>(initial.storageWarning);
+
+  const save: GameSaveState = useMemo(
+    () => ({ ...persistedSave, activeDistrict: tabDistrict }),
+    [persistedSave, tabDistrict]
+  );
+
   const saveRef = useRef<GameSaveState>(save);
   saveRef.current = save;
+  const tabDistrictRef = useRef<DistrictId>(tabDistrict);
+  tabDistrictRef.current = tabDistrict;
 
   // Keep Web Audio mute flag synchronized with current state without writing localStorage
   useEffect(() => {
     audioEngine.setMuted(save.muted);
   }, [save.muted]);
 
-  // Listen for cross-tab localStorage changes and tab focus so tabs stay synchronized
+  // Listen for cross-tab v2 localStorage changes ONLY (ignoring legacy v1 writes from old tabs)
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
     const syncFromDisk = () => {
-      const disk = readSaveFromStorage(window.localStorage);
-      saveRef.current = disk;
-      setSave(disk);
+      const { save: disk, persisted, storageError } = readSaveFromStorage(window.localStorage);
+      const localDistrict = tabDistrictRef.current;
+      const merged = { ...mergeWithDiskSave(disk, saveRef.current), activeDistrict: localDistrict };
+      saveRef.current = merged;
+      setPersistedSave(merged);
+      if (!persisted && storageError) {
+        setStorageWarning(`Progress could not be durably saved (${storageError}).`);
+      }
     };
 
     const onStorage = (e: StorageEvent) => {
-      if (e.key === STORAGE_KEY || e.key === null) {
+      // Strictly ignore legacy STORAGE_KEY v1 updates from still-open 364b062 tabs
+      if (e.key === STORAGE_KEY_V2 || e.key === null) {
         syncFromDisk();
       }
     };
@@ -96,17 +138,50 @@ export function useGameStore() {
       if (typeof window === 'undefined') {
         const res = mutator(saveRef.current);
         saveRef.current = res.save;
-        setSave(res.save);
-        return { awardedXp: res.awardedXp, alreadyCompleted: res.alreadyCompleted };
+        setPersistedSave(res.save);
+        return {
+          awardedXp: res.awardedXp,
+          alreadyCompleted: res.alreadyCompleted,
+          persisted: true,
+        };
       }
       const res = transactSave(window.localStorage, saveRef.current, mutator);
-      saveRef.current = res.save;
-      setSave(res.save);
-      broadcastUpdate();
-      return { awardedXp: res.awardedXp, alreadyCompleted: res.alreadyCompleted };
+      const withTabDistrict = { ...res.save, activeDistrict: tabDistrictRef.current };
+      saveRef.current = withTabDistrict;
+      setPersistedSave(withTabDistrict);
+
+      if (res.persisted) {
+        setStorageWarning(null);
+        broadcastUpdate();
+      } else {
+        setStorageWarning(
+          `Progress was updated in this tab only — durable save failed (${res.storageError ?? 'storage unavailable'}). Free storage space or click Retry Save.`
+        );
+      }
+
+      return {
+        awardedXp: res.awardedXp,
+        alreadyCompleted: res.alreadyCompleted,
+        persisted: res.persisted,
+        storageError: res.storageError,
+      };
     },
     [broadcastUpdate]
   );
+
+  const retryPersistSave = useCallback((): boolean => {
+    if (typeof window === 'undefined') return true;
+    const res = writeSaveToStorage(window.localStorage, saveRef.current);
+    if (res.persisted) {
+      setStorageWarning(null);
+      broadcastUpdate();
+    } else {
+      setStorageWarning(
+        `Retry save failed (${res.storageError ?? 'storage unavailable'}). Progress remains in memory for this tab only.`
+      );
+    }
+    return res.persisted;
+  }, [broadcastUpdate]);
 
   const startGame = useCallback(() => {
     audioEngine.startAmbient();
@@ -142,12 +217,20 @@ export function useGameStore() {
     [runTransaction]
   );
 
-  const setActiveDistrict = useCallback(
-    (districtId: DistrictId) => {
-      runTransaction((base) => txSetActiveDistrict(base, districtId));
-    },
-    [runTransaction]
-  );
+  // Harbor location (avatar, HUD district, and scanner target) is strictly tab-local via sessionStorage
+  const setActiveDistrict = useCallback((districtId: DistrictId) => {
+    if (tabDistrictRef.current === districtId) return;
+    tabDistrictRef.current = districtId;
+    setTabDistrict(districtId);
+    saveRef.current = { ...saveRef.current, activeDistrict: districtId };
+    if (typeof window !== 'undefined') {
+      try {
+        window.sessionStorage.setItem(TAB_DISTRICT_KEY, districtId);
+      } catch {
+        // Ignore sessionStorage errors
+      }
+    }
+  }, []);
 
   const cycleTimeOfDay = useCallback(() => {
     runTransaction(txCycleTimeOfDay);
@@ -167,6 +250,8 @@ export function useGameStore() {
 
   return {
     save,
+    storageWarning,
+    retryPersistSave,
     startGame,
     completeModule,
     completeCoreModule,

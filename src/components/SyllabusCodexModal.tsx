@@ -173,7 +173,11 @@ export const SyllabusCodexModal: React.FC<SyllabusCodexModalProps> = ({
             const visibleObjectives =
               tierFilter === 'all'
                 ? mod.objectives
-                : mod.objectives.filter((o) => o.tier === tierFilter);
+                : mod.objectives.filter(
+                    (o) =>
+                      o.tier === tierFilter ||
+                      (o.tierBadgeLabel?.includes(tierFilter === 'Core' ? 'Core' : 'Supplement') ?? false)
+                  );
 
             return (
               <div
@@ -217,10 +221,14 @@ export const SyllabusCodexModal: React.FC<SyllabusCodexModalProps> = ({
                       <div key={o.code} className="text-[11px] text-slate-400 flex items-start gap-1.5">
                         <span
                           className={`px-1.5 py-0.5 rounded text-[9px] font-bold shrink-0 ${
-                            o.tier === 'Extended' ? 'bg-purple-500/20 text-purple-300' : 'bg-sky-500/20 text-sky-300'
+                            o.tierBadgeLabel?.includes('Core') && o.tierBadgeLabel?.includes('Supplement')
+                              ? 'bg-amber-500/20 text-amber-200 border border-amber-400/30'
+                              : o.tier === 'Extended'
+                              ? 'bg-purple-500/20 text-purple-300'
+                              : 'bg-sky-500/20 text-sky-300'
                           }`}
                         >
-                          {o.tier === 'Extended' ? 'Supplement' : 'Core'}
+                          {o.tierBadgeLabel ?? (o.tier === 'Extended' ? 'Supplement' : 'Core')}
                         </span>
                         <span>
                           {o.syllabusRef && (

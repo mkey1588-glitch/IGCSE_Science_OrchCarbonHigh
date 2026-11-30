@@ -29,19 +29,22 @@ export function computeB06Photosynthesis(
   const substrateCeiling = Math.min(lightFlux, co2Capacity, B06_CANOPY_MAX_RATE);
   const bubbles = round(clamp(substrateCeiling * tempFactor, 1, B06_CANOPY_MAX_RATE), 1);
 
-  const saturatedByCeiling = lightFlux >= B06_CANOPY_MAX_RATE && co2Capacity >= B06_CANOPY_MAX_RATE;
+  const substrateAtCeiling = lightFlux >= B06_CANOPY_MAX_RATE && co2Capacity >= B06_CANOPY_MAX_RATE;
   const lightLimiting = lightFlux < co2Capacity && lightFlux < B06_CANOPY_MAX_RATE;
-  const tempLimited = tempC < 22 || tempC > 35;
+  const atOptimalTemp = Math.abs(tempC - 28) < 0.05;
+  const atModelCeiling = substrateAtCeiling && atOptimalTemp && bubbles >= 59.95;
 
   let limitingFactor: string;
   if (tempC > 35) {
-    limitingFactor = 'Temp Too High (Denaturing >35 °C)';
-  } else if (saturatedByCeiling && !tempLimited) {
-    limitingFactor = 'Model Saturated (60 /min ceiling)';
-  } else if (saturatedByCeiling && tempLimited) {
-    limitingFactor = 'Low Temperature (Enzymes)';
-  } else if (tempC < 22) {
-    limitingFactor = lightLimiting ? 'Light (1/d²) & Low Temp' : 'Temperature & CO₂';
+    limitingFactor = 'High Temp (>35 °C Denaturing)';
+  } else if (atModelCeiling) {
+    limitingFactor = 'Model Saturated (60.0 /min ceiling)';
+  } else if (substrateAtCeiling && tempC < 28) {
+    limitingFactor = `Temperature (${tempC} °C < 28 °C opt.)`;
+  } else if (substrateAtCeiling && tempC > 28) {
+    limitingFactor = `Temperature (${tempC} °C > 28 °C opt.)`;
+  } else if (!atOptimalTemp) {
+    limitingFactor = lightLimiting ? `Light (1/d²) & Temp (${tempC} °C)` : `CO₂ & Temp (${tempC} °C)`;
   } else if (lightLimiting) {
     limitingFactor = 'Light Intensity (1/d²)';
   } else {
@@ -53,7 +56,9 @@ export function computeB06Photosynthesis(
     lightFlux,
     co2Capacity,
     tempFactor,
-    saturatedByCeiling,
+    substrateAtCeiling,
+    atModelCeiling,
+    atOptimalTemp,
     limitingFactor,
   };
 }
@@ -284,16 +289,22 @@ export function evaluateModuleSimulation(
       }));
 
       const rateText = state.bubbles.toFixed(1);
-      const scientificFeedback = goalMet
-        ? state.saturatedByCeiling
-          ? `Mission target met (${rateText} /min ≥ 42.0 /min at ${temp} °C). Model saturation reached at 60.0 O₂ bubbles/min ceiling — further light or CO₂ increases cannot raise the modelled rate.`
-          : `Mission target met (${rateText} /min ≥ 42.0 /min at ${temp} °C), though rate is still constrained by ${state.limitingFactor} (${state.bubbles < B06_CANOPY_MAX_RATE ? 'below 60.0 /min ceiling' : 'near ceiling'}).`
-        : `Mission unmet (${rateText} /min; need ≥ 42.0 /min at ≤ 35 °C). Active constraint: ${state.limitingFactor}.`;
+      const tempPct = Math.round(state.tempFactor * 100);
+      let scientificFeedback: string;
+      if (state.atModelCeiling) {
+        scientificFeedback = `Mission target met (${rateText} /min ≥ 42.0 /min at optimal 28 °C). Achieved rate hits the 60.0 O₂ bubbles/min model ceiling — light, CO₂, and enzyme temperature are all at peak capacity.`;
+      } else if (goalMet && state.substrateAtCeiling && !state.atOptimalTemp) {
+        scientificFeedback = `Mission target met (${rateText} /min ≥ 42.0 /min at ${temp} °C), below the 60.0 /min model ceiling: light and CO₂ reach the 60.0 /min substrate cap, while ${temp < 28 ? 'cooler' : 'above-optimum'} ${temp} °C temperature holds leaf enzymes at ${tempPct}% of their 28 °C optimum (60.0 /min is reached at 28 °C).`;
+      } else if (goalMet) {
+        scientificFeedback = `Mission target met (${rateText} /min ≥ 42.0 /min at ${temp} °C), remaining below the 60.0 /min model ceiling due to ${state.limitingFactor}${!state.atOptimalTemp ? ` (enzyme activity ${tempPct}% of 28 °C peak)` : ''}.`;
+      } else {
+        scientificFeedback = `Mission unmet (${rateText} /min; need ≥ 42.0 /min at ≤ 35 °C, model ceiling 60.0 /min). Active constraint: ${state.limitingFactor}${!state.atOptimalTemp ? ` (enzyme activity ${tempPct}% of 28 °C peak)` : ''}.`;
+      }
 
       return {
         metrics: [
           { label: 'O₂ Bubble Rate', value: `${rateText} /min`, highlight: goalMet },
-          { label: 'Limiting Factor', value: state.limitingFactor, highlight: state.saturatedByCeiling && goalMet },
+          { label: 'Limiting Factor', value: state.limitingFactor, highlight: state.atModelCeiling && goalMet },
           { label: 'Light Flux (1/d²)', value: `${round(clamp(state.lightFlux, 1, 140), 0)} rel.` },
         ],
         graph: {
@@ -307,7 +318,7 @@ export function evaluateModuleSimulation(
         goalMet,
         goalProgress: round(clamp((state.bubbles / 42) * 100, 0, 100), 0),
         scientificFeedback,
-        visualState: { lampDistCm: dist, bubbles: state.bubbles, temp, saturated: state.saturatedByCeiling },
+        visualState: { lampDistCm: dist, bubbles: state.bubbles, temp, saturated: state.atModelCeiling },
       };
     }
 
