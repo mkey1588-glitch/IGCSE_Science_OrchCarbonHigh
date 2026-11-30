@@ -3,6 +3,7 @@ import { DistrictId, GameSaveState, RewardResult, TimeOfDay } from '../types/sci
 import { audioEngine } from '../audio/audioEngine';
 import {
   DEFAULT_SAVE,
+  QueuedSaveOp,
   SaveTransactionResult,
   STORAGE_KEY_V2,
   SYNC_CHANNEL_NAME,
@@ -74,7 +75,9 @@ export function useGameStore() {
   saveRef.current = save;
   const tabDistrictRef = useRef<DistrictId>(tabDistrict);
   tabDistrictRef.current = tabDistrict;
-  const pendingMutationsRef = useRef<Array<(base: GameSaveState) => SaveTransactionResult>>([]);
+  const nextOpIdRef = useRef<number>(0);
+  const pendingOpsRef = useRef<QueuedSaveOp[]>([]);
+  const committedResultsRef = useRef<Map<number, SaveTransactionResult>>(new Map());
 
   // Keep Web Audio mute flag synchronized with current state without writing localStorage
   useEffect(() => {
@@ -157,18 +160,28 @@ export function useGameStore() {
         };
       }
 
-      const queue = [...pendingMutationsRef.current, mutator];
+      const opId = ++nextOpIdRef.current;
+      pendingOpsRef.current = [...pendingOpsRef.current, { opId, mutator }];
+
       const res = await commitSaveTransaction({
         storage: window.localStorage,
-        mutators: queue,
+        queuedOpsRef: pendingOpsRef,
+        committedResults: committedResultsRef.current,
+        targetOpId: opId,
       });
       const withTabDistrict = { ...res.save, activeDistrict: tabDistrictRef.current };
       saveRef.current = withTabDistrict;
       setPersistedSave(withTabDistrict);
 
       if (res.persisted) {
-        pendingMutationsRef.current = [];
-        setStorageWarning(null);
+        const remainingCount = pendingOpsRef.current.length;
+        if (remainingCount === 0) {
+          setStorageWarning(null);
+        } else {
+          setStorageWarning(
+            `Progress partially saved; ${remainingCount} unsaved change(s) still queued — click Retry Save if needed.`
+          );
+        }
         broadcastUpdate();
         return {
           awardedXp: res.awardedXp,
@@ -177,9 +190,9 @@ export function useGameStore() {
         };
       }
 
-      pendingMutationsRef.current = queue;
+      const pendingCount = pendingOpsRef.current.length;
       setStorageWarning(
-        `Progress could not be durably saved (${res.storageError ?? 'storage unavailable'}). ${queue.length} unsaved change(s) queued — free storage space or click Retry Save.`
+        `Progress could not be durably saved (${res.storageError ?? 'storage unavailable'}). ${pendingCount} unsaved change(s) queued — free storage space or click Retry Save.`
       );
       return {
         awardedXp: 0,
@@ -193,28 +206,37 @@ export function useGameStore() {
 
   const retryPersistSave = useCallback(async (): Promise<boolean> => {
     if (typeof window === 'undefined') return true;
-    const queued =
-      pendingMutationsRef.current.length > 0
-        ? [...pendingMutationsRef.current]
-        : [(base: GameSaveState): SaveTransactionResult => ({ save: base, awardedXp: 0, alreadyCompleted: false, persisted: true })];
+    const maxOpIdAtRetryStart =
+      pendingOpsRef.current.length > 0
+        ? pendingOpsRef.current[pendingOpsRef.current.length - 1].opId
+        : 0;
 
     const res = await commitSaveTransaction({
       storage: window.localStorage,
-      mutators: queued,
+      queuedOpsRef: pendingOpsRef,
+      committedResults: committedResultsRef.current,
+      targetOpId: maxOpIdAtRetryStart,
+      verifyDiskWhenEmpty: maxOpIdAtRetryStart === 0,
     });
     const withTabDistrict = { ...res.save, activeDistrict: tabDistrictRef.current };
     saveRef.current = withTabDistrict;
     setPersistedSave(withTabDistrict);
 
     if (res.persisted) {
-      pendingMutationsRef.current = [];
-      setStorageWarning(null);
+      const remainingCount = pendingOpsRef.current.length;
+      if (remainingCount === 0) {
+        setStorageWarning(null);
+      } else {
+        setStorageWarning(
+          `Previous changes saved; ${remainingCount} newer unsaved change(s) queued — waiting or click Retry Save if storage fails.`
+        );
+      }
       broadcastUpdate();
       return true;
     }
 
     setStorageWarning(
-      `Retry save failed (${res.storageError ?? 'storage unavailable'}). ${pendingMutationsRef.current.length} unsaved change(s) still queued — click Retry Save once storage recovers.`
+      `Retry save failed (${res.storageError ?? 'storage unavailable'}). ${pendingOpsRef.current.length} unsaved change(s) still queued — click Retry Save once storage recovers.`
     );
     return false;
   }, [broadcastUpdate]);

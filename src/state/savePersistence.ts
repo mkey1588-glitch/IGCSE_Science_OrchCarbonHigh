@@ -468,15 +468,28 @@ export async function syncAuthoritativeSave(
   return withCommitLock(() => readAuthoritativeSaveInLock(storage));
 }
 
+export interface QueuedSaveOp {
+  opId: number;
+  mutator: (base: GameSaveState) => SaveTransactionResult;
+}
+
 /**
  * Serializes cross-tab commits under `navigator.locks` (and an in-process queue)
  * and persists both to `localStorage` and IndexedDB before releasing the lock.
  * Initial read happens before `beforeCommit` so tests can deterministically force
  * two callers to read the same pre-commit snapshot before entering the lock.
+ *
+ * When `queuedOpsRef` is provided, operations are evaluated inside the lock up to
+ * `targetOpId` and only actually-persisted `opId`s are acknowledged upon a verified
+ * write, preserving both failed operations and any new operations queued mid-flight.
  */
 export async function commitSaveTransaction(options: {
   storage: Pick<Storage, 'getItem' | 'setItem'>;
-  mutators: Array<(base: GameSaveState) => SaveTransactionResult>;
+  mutators?: Array<(base: GameSaveState) => SaveTransactionResult>;
+  queuedOpsRef?: { current: QueuedSaveOp[] };
+  committedResults?: Map<number, SaveTransactionResult>;
+  targetOpId?: number;
+  verifyDiskWhenEmpty?: boolean;
   beforeCommit?: () => Promise<void> | void;
 }): Promise<SaveTransactionResult> {
   // 1. Initial pre-commit read (before waiting on exclusive commit lock)
@@ -494,9 +507,58 @@ export async function commitSaveTransaction(options: {
   return withCommitLock(async () => {
     const auth = await readAuthoritativeSaveInLock(options.storage);
     const base = auth.save;
+
+    if (
+      options.targetOpId !== undefined &&
+      options.targetOpId > 0 &&
+      options.committedResults?.has(options.targetOpId)
+    ) {
+      const cached = options.committedResults.get(options.targetOpId)!;
+      return {
+        ...cached,
+        save: base,
+        persisted: true,
+      };
+    }
+
+    const batch: QueuedSaveOp[] = options.queuedOpsRef
+      ? options.queuedOpsRef.current.filter(
+          (entry) => options.targetOpId === undefined || entry.opId <= options.targetOpId
+        )
+      : (options.mutators ?? []).map((mutator, idx) => ({ opId: -(idx + 1), mutator }));
+
+    if (batch.length === 0) {
+      if (options.verifyDiskWhenEmpty) {
+        if (!auth.persisted) {
+          return {
+            save: base,
+            awardedXp: 0,
+            alreadyCompleted: false,
+            persisted: false,
+            storageError: auth.storageError,
+          };
+        }
+        const checkOutcome = writeSaveToStorage(options.storage, base);
+        return {
+          save: base,
+          awardedXp: 0,
+          alreadyCompleted: false,
+          persisted: checkOutcome.persisted,
+          storageError: checkOutcome.storageError,
+        };
+      }
+      return {
+        save: base,
+        awardedXp: 0,
+        alreadyCompleted: false,
+        persisted: true,
+      };
+    }
+
     const lineageId = base.lineageId || generateLineageId();
     let working = base;
     let totalAwardedXp = 0;
+    const perOpResults = new Map<number, SaveTransactionResult>();
     let lastRes: SaveTransactionResult = {
       save: base,
       awardedXp: 0,
@@ -504,10 +566,11 @@ export async function commitSaveTransaction(options: {
       persisted: true,
     };
 
-    for (const mut of options.mutators) {
-      lastRes = mut(working);
+    for (const entry of batch) {
+      lastRes = entry.mutator(working);
       working = lastRes.save;
       totalAwardedXp += lastRes.awardedXp;
+      perOpResults.set(entry.opId, lastRes);
     }
 
     const finalSave: GameSaveState = {
@@ -528,10 +591,34 @@ export async function commitSaveTransaction(options: {
     }
 
     await writeIdbCommittedSave(finalSave);
+
+    if (options.queuedOpsRef) {
+      const committedIds = new Set(batch.map((entry) => entry.opId));
+      options.queuedOpsRef.current = options.queuedOpsRef.current.filter(
+        (entry) => !committedIds.has(entry.opId)
+      );
+      if (options.committedResults) {
+        for (const [opId, opRes] of perOpResults.entries()) {
+          options.committedResults.set(opId, {
+            ...opRes,
+            save: finalSave,
+            persisted: true,
+          });
+        }
+        while (options.committedResults.size > 200) {
+          const oldestKey = options.committedResults.keys().next().value;
+          if (oldestKey === undefined) break;
+          options.committedResults.delete(oldestKey);
+        }
+      }
+    }
+
+    const callerRes =
+      options.targetOpId !== undefined ? perOpResults.get(options.targetOpId) : undefined;
     return {
       save: finalSave,
-      awardedXp: totalAwardedXp,
-      alreadyCompleted: lastRes.alreadyCompleted,
+      awardedXp: callerRes ? callerRes.awardedXp : totalAwardedXp,
+      alreadyCompleted: callerRes ? callerRes.alreadyCompleted : lastRes.alreadyCompleted,
       persisted: true,
     };
   });

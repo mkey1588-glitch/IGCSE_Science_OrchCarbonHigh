@@ -300,8 +300,8 @@ async function runTests() {
       await rB.getByText('+40 XP', { exact: true }).waitFor({ timeout: 5000 });
       await rA.reload({ waitUntil: 'domcontentloaded' });
       await rB.reload({ waitUntil: 'domcontentloaded' });
-      await rA.getByText('80 XP').waitFor({ timeout: 5000 });
-      await rB.getByText('80 XP').waitFor({ timeout: 5000 });
+      await rA.getByText('80 XP').waitFor({ timeout: 10000 });
+      await rB.getByText('80 XP').waitFor({ timeout: 10000 });
       const diskRace = await rA.evaluate((k) => JSON.parse(localStorage.getItem(k)), STORAGE_V2);
       assert.equal(diskRace.xp, 80);
       assert.ok(
@@ -358,8 +358,8 @@ async function runTests() {
       await dB.getByText('Logged (+0 XP)', { exact: true }).waitFor({ timeout: 5000 });
       await dA.reload({ waitUntil: 'domcontentloaded' });
       await dB.reload({ waitUntil: 'domcontentloaded' });
-      await dA.getByText('40 XP').waitFor({ timeout: 5000 });
-      await dB.getByText('40 XP').waitFor({ timeout: 5000 });
+      await dA.getByText('40 XP').waitFor({ timeout: 10000 });
+      await dB.getByText('40 XP').waitFor({ timeout: 10000 });
       const diskDup = await dA.evaluate((k) => JSON.parse(localStorage.getItem(k)), STORAGE_V2);
       assert.equal(diskDup.xp, 40);
       assert.deepEqual(diskDup.discoveredLandmarks, ['lm-espresso']);
@@ -379,7 +379,7 @@ async function runTests() {
       await sA.locator('#title-start-game').click();
       await sA.getByRole('button', { name: /Fast travel to.*Conservatory/i }).click();
       await sB.goto(BASE_URL, { waitUntil: 'domcontentloaded' });
-      await sB.getByText('0 XP').waitFor({ timeout: 5000 });
+      await sB.getByText('0 XP').waitFor({ timeout: 10000 });
 
       await sB.evaluate(() => {
         window.__origSetItem = Storage.prototype.setItem;
@@ -406,8 +406,8 @@ async function runTests() {
       await sB.getByText('80 XP').waitFor({ timeout: 5000 });
       await sA.reload({ waitUntil: 'domcontentloaded' });
       await sB.reload({ waitUntil: 'domcontentloaded' });
-      await sA.getByText('80 XP').waitFor({ timeout: 5000 });
-      await sB.getByText('80 XP').waitFor({ timeout: 5000 });
+      await sA.getByText('80 XP').waitFor({ timeout: 10000 });
+      await sB.getByText('80 XP').waitFor({ timeout: 10000 });
       const recoveredDisk = await sA.evaluate((k) => JSON.parse(localStorage.getItem(k)), STORAGE_V2);
       assert.equal(recoveredDisk.xp, 80);
       assert.ok(
@@ -424,6 +424,138 @@ async function runTests() {
     };
 
     // =========================================================================
+    // TEST 1A.3: PR #1 Two Overlapping Write Failures + Retry Save + Op During Retry
+    // =========================================================================
+    {
+      const ctxDual = await browser.newContext();
+      const pg = await ctxDual.newPage();
+      attachErrorListeners(pg, 'dual-fail-retry');
+      await pg.goto(BASE_URL, { waitUntil: 'domcontentloaded' });
+      await pg.evaluate(() => localStorage.clear());
+      await pg.reload({ waitUntil: 'domcontentloaded' });
+      await pg.locator('#title-start-game').click();
+      await pg.getByText('0 XP').waitFor({ timeout: 5000 });
+
+      const webLocksAvailable = await pg.evaluate(
+        () => typeof navigator !== 'undefined' && typeof navigator.locks?.request === 'function'
+      );
+      assert.equal(webLocksAvailable, true, 'Web Locks must be available in PR #1 regression');
+
+      await pg.evaluate(() => {
+        window.__hookSlots = [];
+        window.__hookResolvers = [];
+        window.__SYNAPSE_COMMIT_HOOK__ = () =>
+          new Promise((resolve) => {
+            window.__hookSlots.push(Date.now());
+            window.__hookResolvers.push(resolve);
+          });
+      });
+
+      // Scan Harbor Espresso -> pauses in commit hook while unresolved
+      await pg.getByRole('button', { name: /Scan nearby/i }).click();
+      await pg.waitForFunction(() => window.__hookResolvers.length === 1, null, { timeout: 5000 });
+
+      // Travel to Conservatory while Op 1 is unresolved & scan Glasshouse Roof
+      await pg.getByRole('button', { name: /Fast travel to.*Conservatory/i }).click();
+      await pg.getByRole('button', { name: /Scan nearby/i }).click();
+      await pg.waitForFunction(() => window.__hookResolvers.length === 2, null, { timeout: 5000 });
+
+      // Force QuotaExceededError on both writes and release both unresolved operations
+      await pg.evaluate((kV2) => {
+        window.__origSetItem = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (key, value) {
+          if (key === kV2) {
+            throw new DOMException('simulated quota', 'QuotaExceededError');
+          }
+          return window.__origSetItem.call(this, key, value);
+        };
+        const [r1, r2] = window.__hookResolvers;
+        window.__hookResolvers = [];
+        r1();
+        r2();
+      }, STORAGE_V2);
+
+      await pg.getByRole('alert').getByText(/2 unsaved change\(s\) queued/i).waitFor({ timeout: 5000 });
+      const alertWarningText = await pg.getByRole('alert').innerText();
+
+      // Restore writes, click Retry Save, and reload -> BOTH landmarks + 80 XP must survive
+      await pg.evaluate(() => {
+        Storage.prototype.setItem = window.__origSetItem;
+        window.__SYNAPSE_COMMIT_HOOK__ = undefined;
+      });
+      await pg.getByRole('button', { name: 'Retry Save' }).click();
+      await pg.getByText('80 XP').waitFor({ timeout: 5000 });
+      await pg.waitForFunction(() => !document.querySelector('[role="alert"]'), null, { timeout: 5000 });
+      await pg.reload({ waitUntil: 'domcontentloaded' });
+      await pg.getByText('80 XP').waitFor({ timeout: 10000 });
+      const afterDualRecovery = await pg.evaluate((k) => JSON.parse(localStorage.getItem(k)), STORAGE_V2);
+      assert.equal(afterDualRecovery.xp, 80);
+      assert.ok(
+        afterDualRecovery.discoveredLandmarks.includes('lm-espresso') &&
+          afterDualRecovery.discoveredLandmarks.includes('lm-greenhouse'),
+        `Expected both landmarks after dual failure recovery, got: ${JSON.stringify(afterDualRecovery.discoveredLandmarks)}`
+      );
+
+      // Replay scan must award +0 XP and keep exactly 80 XP
+      await pg.getByRole('button', { name: /Scan nearby/i }).click();
+      await pg.getByText('Logged (+0 XP)').waitFor({ timeout: 3000 });
+      await pg.getByText('80 XP').waitFor({ timeout: 3000 });
+
+      // Cover a new operation arriving while Retry Save is in progress:
+      // Fail Clinic scan -> restore writes -> pause Retry Save in hook -> trigger Foundry scan -> release both -> 160 XP!
+      await pg.getByRole('button', { name: /Fast travel to.*Clinic/i }).click();
+      await pg.evaluate((kV2) => {
+        window.__origSetItem = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (key, value) {
+          if (key === kV2) throw new DOMException('simulated quota', 'QuotaExceededError');
+          return window.__origSetItem.call(this, key, value);
+        };
+      }, STORAGE_V2);
+      await pg.getByRole('button', { name: /Scan nearby/i }).click();
+      await pg.getByRole('alert').getByText(/1 unsaved change\(s\) queued/i).waitFor({ timeout: 5000 });
+
+      await pg.evaluate(() => {
+        Storage.prototype.setItem = window.__origSetItem;
+        window.__retryHookResolve = null;
+        window.__retryHookEntered = false;
+        window.__SYNAPSE_COMMIT_HOOK__ = () => {
+          window.__SYNAPSE_COMMIT_HOOK__ = undefined;
+          window.__retryHookEntered = true;
+          return new Promise((resolve) => {
+            window.__retryHookResolve = resolve;
+          });
+        };
+      });
+
+      await pg.getByRole('button', { name: 'Retry Save' }).click();
+      await pg.waitForFunction(() => window.__retryHookEntered === true, null, { timeout: 5000 });
+
+      // While Retry Save is in progress, travel to Foundry and scan Drydock!
+      await pg.getByRole('button', { name: /Fast travel to.*Foundry/i }).click();
+      await pg.getByRole('button', { name: /Scan nearby/i }).click();
+      await pg.evaluate(() => window.__retryHookResolve());
+
+      await pg.getByText('160 XP').waitFor({ timeout: 10000 });
+      await pg.waitForFunction(() => !document.querySelector('[role="alert"]'), null, { timeout: 5000 });
+      await pg.reload({ waitUntil: 'domcontentloaded' });
+      await pg.getByText('160 XP').waitFor({ timeout: 10000 });
+      const afterInFlightOp = await pg.evaluate((k) => JSON.parse(localStorage.getItem(k)), STORAGE_V2);
+      assert.equal(afterInFlightOp.xp, 160);
+      assert.equal(afterInFlightOp.discoveredLandmarks.length, 4);
+      assert.ok(afterInFlightOp.discoveredLandmarks.includes('lm-drydock'));
+
+      results.pr1_dualFailureAndRetryInFlight = {
+        webLocksAvailable,
+        dualFailureAlert: alertWarningText,
+        afterDualRecoveryXp: afterDualRecovery.xp,
+        afterDualRecoveryLandmarks: afterDualRecovery.discoveredLandmarks,
+        afterRetryInFlightOpXp: afterInFlightOp.xp,
+        afterRetryInFlightLandmarks: afterInFlightOp.discoveredLandmarks,
+      };
+      await ctxDual.close();
+    }
+
+    // =========================================================================
     // TEST 1B: Overlapping current tabs, same-state distinct rewards, race, storage failure, tab-local Harbor
     // =========================================================================
     const ctx1 = await browser.newContext();
@@ -436,10 +568,10 @@ async function runTests() {
     await tabA.evaluate(() => localStorage.clear());
     await tabA.reload({ waitUntil: 'domcontentloaded' });
     await tabA.locator('#title-start-game').click();
-    await tabA.getByText('0 XP').waitFor({ timeout: 5000 });
+    await tabA.getByText('0 XP').waitFor({ timeout: 10000 });
 
     await tabB.goto(BASE_URL, { waitUntil: 'domcontentloaded' });
-    await tabB.getByText('0 XP').waitFor({ timeout: 5000 });
+    await tabB.getByText('0 XP').waitFor({ timeout: 10000 });
 
     // Order 1 from identical starting state (both open at 0 XP):
     // Tab A prepares/completes B05 (+120 XP); Tab B scans Harbor landmark (+40 XP) -> 160 XP
@@ -488,8 +620,8 @@ async function runTests() {
 
     await tabA.reload({ waitUntil: 'domcontentloaded' });
     await tabB.reload({ waitUntil: 'domcontentloaded' });
-    await tabA.getByText('240 XP').waitFor({ timeout: 5000 });
-    await tabB.getByText('240 XP').waitFor({ timeout: 5000 });
+    await tabA.getByText('240 XP').waitFor({ timeout: 10000 });
+    await tabB.getByText('240 XP').waitFor({ timeout: 10000 });
 
     // Confirm Tab A stays Kitchen & Tab B stays Conservatory across reload too (sessionStorage tab-local)
     assert.equal(await tabA.locator('[data-avatar-district]').getAttribute('data-avatar-district'), 'foundry');

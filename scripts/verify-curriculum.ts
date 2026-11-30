@@ -18,6 +18,7 @@ import {
 import {
   DEFAULT_SAVE,
   LEGACY_STORAGE_KEY_V1,
+  QueuedSaveOp,
   STORAGE_KEY_V2,
   commitSaveTransaction,
   normalizeSave,
@@ -500,6 +501,165 @@ async function verify() {
     const freshDup = readSaveFromStorage(dupStorage).save;
     if (d1.awardedXp + d2.awardedXp !== 40 || freshDup.xp !== 40 || freshDup.discoveredLandmarks.length !== 1) {
       fail(`PR1 duplicate interleaving failed: d1=${d1.awardedXp}, d2=${d2.awardedXp}, fresh=${JSON.stringify(freshDup)}`);
+    }
+
+    // Pending-operation ledger: two overlapping QuotaExceededError failures + Retry Save + op arriving mid-retry
+    {
+      let throwQuota = false;
+      const storeMap: Record<string, string> = {
+        [STORAGE_KEY_V2]: JSON.stringify({ ...DEFAULT_SAVE, hasStarted: true, rewardLedger: {} }),
+      };
+      const quotaStorage = {
+        getItem: (k: string) => (k in storeMap ? storeMap[k] : null),
+        setItem: (k: string, v: string) => {
+          if (throwQuota) {
+            throw new Error('QuotaExceededError: simulated full quota');
+          }
+          storeMap[k] = v;
+        },
+      };
+      const queuedOpsRef: { current: QueuedSaveOp[] } = { current: [] };
+      const pendingLen = () => queuedOpsRef.current.length;
+      const committedResults = new Map<number, ReturnType<typeof txDiscoverLandmark>>();
+      const enqueueOp = (
+        mutator: (b: typeof DEFAULT_SAVE) => ReturnType<typeof txDiscoverLandmark>,
+        opId: number,
+        beforeCommit?: () => Promise<void> | void
+      ) => {
+        queuedOpsRef.current = [...queuedOpsRef.current, { opId, mutator }];
+        return commitSaveTransaction({
+          storage: quotaStorage,
+          queuedOpsRef,
+          committedResults,
+          targetOpId: opId,
+          beforeCommit,
+        });
+      };
+
+      let releaseOp1!: () => void;
+      const waitOp1 = new Promise<void>((r) => {
+        releaseOp1 = r;
+      });
+      throwQuota = true;
+      const op1Promise = enqueueOp((b) => txDiscoverLandmark(b, 'lm-espresso'), 1, () => waitOp1);
+      const op2Promise = enqueueOp((b) => txDiscoverLandmark(b, 'lm-greenhouse'), 2);
+      releaseOp1();
+      const [r1, r2] = await Promise.all([op1Promise, op2Promise]);
+      const midSave = readSaveFromStorage(quotaStorage).save;
+      if (r1.persisted || r2.persisted || pendingLen() !== 2 || midSave.xp !== 0) {
+        fail(
+          `Expected 2 queued unsaved operations after dual failure, got persisted=(${r1.persisted},${r2.persisted}), queued=${pendingLen()}, xp=${midSave.xp}`
+        );
+      }
+
+      // Restore storage and click Retry Save -> persists both operations (80 XP), leaving 0 queued
+      throwQuota = false;
+      const retry1 = await commitSaveTransaction({
+        storage: quotaStorage,
+        queuedOpsRef,
+        committedResults,
+        targetOpId: 2,
+      });
+      const afterRetry1 = readSaveFromStorage(quotaStorage).save;
+      if (
+        !retry1.persisted ||
+        pendingLen() !== 0 ||
+        afterRetry1.xp !== 80 ||
+        !afterRetry1.discoveredLandmarks.includes('lm-espresso') ||
+        !afterRetry1.discoveredLandmarks.includes('lm-greenhouse')
+      ) {
+        fail(`Dual failure Retry Save recovery failed: retry=${JSON.stringify(retry1)}, fresh=${JSON.stringify(afterRetry1)}`);
+      }
+
+      // Extra retry & replay must add 0 XP
+      const extraRetry = await commitSaveTransaction({
+        storage: quotaStorage,
+        queuedOpsRef,
+        committedResults,
+        targetOpId: 0,
+        verifyDiskWhenEmpty: true,
+      });
+      const replayRes = await enqueueOp((b) => txDiscoverLandmark(b, 'lm-greenhouse'), 3);
+      if (
+        !extraRetry.persisted ||
+        extraRetry.awardedXp !== 0 ||
+        replayRes.awardedXp !== 0 ||
+        !replayRes.alreadyCompleted ||
+        readSaveFromStorage(quotaStorage).save.xp !== 80
+      ) {
+        fail(`Extra retry/replay added unexpected XP: extra=${extraRetry.awardedXp}, replay=${replayRes.awardedXp}`);
+      }
+
+      // New operation arriving while Retry Save is in progress must survive independently even if it fails once
+      throwQuota = true;
+      const failOp4 = await enqueueOp((b) => txDiscoverLandmark(b, 'lm-clinic-wing'), 4);
+      if (failOp4.persisted || pendingLen() !== 1) {
+        fail(`Expected op 4 queued on quota failure`);
+      }
+
+      let releaseRetryGate!: () => void;
+      const retryGate = new Promise<void>((r) => {
+        releaseRetryGate = r;
+      });
+      let releaseRetryEntered!: () => void;
+      const retryEntered = new Promise<void>((r) => {
+        releaseRetryEntered = r;
+      });
+
+      throwQuota = false;
+      const maxOpIdForRetry = queuedOpsRef.current[queuedOpsRef.current.length - 1].opId;
+      const retryInFlightPromise = commitSaveTransaction({
+        storage: quotaStorage,
+        queuedOpsRef,
+        committedResults,
+        targetOpId: maxOpIdForRetry,
+        beforeCommit: async () => {
+          releaseRetryEntered();
+          await retryGate;
+        },
+      });
+      await retryEntered;
+      // Enqueue op 5 while Retry Save is in flight; make op 5 hit a transient quota error
+      const origSet = quotaStorage.setItem;
+      quotaStorage.setItem = (k: string, v: string) => {
+        if (v.includes('lm-drydock')) {
+          throw new Error('QuotaExceededError: transient failure on op5');
+        }
+        origSet(k, v);
+      };
+      let releaseOp5Gate!: () => void;
+      const op5Gate = new Promise<void>((r) => {
+        releaseOp5Gate = r;
+      });
+      const op5Promise = enqueueOp((b) => txDiscoverLandmark(b, 'lm-drydock'), 5, () => op5Gate);
+      releaseRetryGate();
+      const retryDone = await retryInFlightPromise;
+      releaseOp5Gate();
+      const op5Res = await op5Promise;
+      quotaStorage.setItem = origSet;
+
+      if (
+        !retryDone.persisted ||
+        op5Res.persisted ||
+        pendingLen() !== 1 ||
+        queuedOpsRef.current[0].opId !== 5 ||
+        readSaveFromStorage(quotaStorage).save.xp !== 120
+      ) {
+        fail(
+          `Expected Retry Save (op4 -> 120 XP) to acknowledge only op4 and leave op5 queued, got retry=${retryDone.persisted}, op5=${op5Res.persisted}, queued=${queuedOpsRef.current.map((e) => e.opId).join(',')}, xp=${readSaveFromStorage(quotaStorage).save.xp}`
+        );
+      }
+
+      const finalRetry = await commitSaveTransaction({
+        storage: quotaStorage,
+        queuedOpsRef,
+        committedResults,
+        targetOpId: 5,
+      });
+      const finalLedgerSave = readSaveFromStorage(quotaStorage).save;
+      if (!finalRetry.persisted || pendingLen() !== 0 || finalLedgerSave.xp !== 160 || finalLedgerSave.discoveredLandmarks.length !== 4) {
+        fail(`Final retry after mid-flight op5 failed: ${JSON.stringify(finalLedgerSave)}`);
+      }
     }
   }
 
