@@ -38,6 +38,11 @@ export const LiveTelemetryChart: React.FC<LiveTelemetryChartProps> = ({
   const mx = mapX(graph.markerX);
   const my = mapY(graph.markerY);
 
+  const formattedMarkerX =
+    graph.xDecimals !== undefined ? graph.markerX.toFixed(graph.xDecimals) : String(graph.markerX);
+  const formattedMarkerY =
+    graph.yDecimals !== undefined ? graph.markerY.toFixed(graph.yDecimals) : String(graph.markerY);
+
   return (
     <div className="glass-card rounded-xl p-3">
       <div className="flex items-center justify-between mb-1.5">
@@ -45,7 +50,7 @@ export const LiveTelemetryChart: React.FC<LiveTelemetryChartProps> = ({
           {graph.title}
         </span>
         <span className="font-mono-tech text-[10px] text-sky-400">
-          ({graph.markerX}, {graph.markerY})
+          ({formattedMarkerX}, {formattedMarkerY})
         </span>
       </div>
       <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-36 overflow-visible">

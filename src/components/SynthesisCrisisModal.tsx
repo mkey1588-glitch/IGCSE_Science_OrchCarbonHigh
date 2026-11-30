@@ -1,18 +1,19 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Flame, Link2, Sparkles, X } from 'lucide-react';
-import { SynthesisQuest } from '../types/science';
+import { RewardResult, SynthesisQuest } from '../types/science';
 import { getModuleById } from '../data';
 import { evaluateSynthesisSimulation } from '../simulation/scienceMath';
 import { createLabSceneController } from '../simulation/renderers/labSceneFactory';
 import { disposeObjectTree } from '../simulation/renderers/labUtils';
 import { LiveTelemetryChart } from './LiveTelemetryChart';
 import { audioEngine } from '../audio/audioEngine';
+import { useAccessibleDialog } from './useAccessibleDialog';
 
 interface SynthesisCrisisModalProps {
   quest: SynthesisQuest;
   isCompleted: boolean;
-  onComplete: (synthesisId: string) => void;
+  onComplete: (synthesisId: string) => RewardResult;
   onClose: () => void;
 }
 
@@ -30,6 +31,7 @@ export const SynthesisCrisisModal: React.FC<SynthesisCrisisModalProps> = ({
   const [selectedIds, setSelectedIds] = useState<string[]>(isCompleted ? [...quest.requiredModuleIds] : []);
   const [phase, setPhase] = useState<'loom' | 'sim'>(isCompleted ? 'sim' : 'loom');
   const [loomError, setLoomError] = useState<string | null>(null);
+  const [resolutionOutcome, setResolutionOutcome] = useState<RewardResult | null>(null);
 
   const defaultParams = useMemo(
     () => Object.fromEntries(quest.controls.map((c) => [c.id, c.defaultValue])),
@@ -37,12 +39,26 @@ export const SynthesisCrisisModal: React.FC<SynthesisCrisisModalProps> = ({
   );
   const [params, setParams] = useState<Record<string, number>>(defaultParams);
 
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const firstSliderRef = useRef<HTMLInputElement>(null);
+
+  useAccessibleDialog({
+    dialogRef,
+    isOpen: true,
+    onClose,
+    initialFocusRef: closeBtnRef,
+  });
+
   useEffect(() => {
     setSelectedIds(isCompleted ? [...quest.requiredModuleIds] : []);
     setPhase(isCompleted ? 'sim' : 'loom');
     setLoomError(null);
+    setResolutionOutcome(null);
     setParams(defaultParams);
-  }, [quest.id, isCompleted, defaultParams, quest.requiredModuleIds]);
+    // Only reset modal state when switching to a different crisis quest; do NOT reset when `isCompleted` flips true upon resolution.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [quest.id]);
 
   const sim = useMemo(() => evaluateSynthesisSimulation(quest.id, params), [quest.id, params]);
 
@@ -53,6 +69,7 @@ export const SynthesisCrisisModal: React.FC<SynthesisCrisisModalProps> = ({
 
   useEffect(() => {
     if (phase !== 'sim') return;
+    firstSliderRef.current?.focus({ preventScroll: true });
     const host = hostRef.current;
     if (!host) return;
 
@@ -121,28 +138,47 @@ export const SynthesisCrisisModal: React.FC<SynthesisCrisisModalProps> = ({
     }
   };
 
+  const handleResolveCrisis = () => {
+    if (!sim.goalMet) return;
+    audioEngine.playVictoryFanfare();
+    const res = onComplete(quest.id);
+    setResolutionOutcome(res);
+  };
+
   return (
-    <div className="fixed inset-0 z-40 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4">
-      <div className="glass-panel w-full max-w-5xl max-h-[92vh] rounded-3xl overflow-hidden flex flex-col border-amber-400/35">
-        <div className="px-6 py-4 border-b border-slate-700/60 flex items-center justify-between bg-amber-500/10">
-          <div className="flex items-center gap-3">
-            <Flame className="w-6 h-6 text-amber-400" />
-            <div>
-              <div className="text-[11px] font-mono-tech uppercase tracking-wider text-amber-300">
+    <div className="fixed inset-0 z-40 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-2 sm:p-4">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="crisis-modal-title"
+        tabIndex={-1}
+        className="glass-panel w-full max-w-5xl max-h-[92vh] rounded-3xl overflow-hidden flex flex-col border-amber-400/35"
+      >
+        <div className="px-4 sm:px-6 py-4 border-b border-slate-700/60 flex items-center justify-between gap-3 bg-amber-500/10 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <Flame className="w-6 h-6 text-amber-400 shrink-0" />
+            <div className="min-w-0">
+              <div className="text-[11px] font-mono-tech uppercase tracking-wider text-amber-300 truncate">
                 Synapse Synthesis Town Crisis · Caller: {quest.npcCaller}
               </div>
-              <h2 className="text-lg font-bold text-white">{quest.title}</h2>
+              <h2 id="crisis-modal-title" className="text-base sm:text-lg font-bold text-white truncate">
+                {quest.title}
+              </h2>
             </div>
           </div>
           <button
+            ref={closeBtnRef}
+            type="button"
             onClick={onClose}
-            className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
+            aria-label={`Close ${quest.title} crisis dialog`}
+            className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white shrink-0 cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto custom-scroll p-6 space-y-5">
+        <div className="flex-1 min-h-0 overflow-y-auto custom-scroll p-4 sm:p-6 space-y-5">
           <div className="glass-card rounded-2xl p-4 border-amber-400/30">
             <p className="text-sm text-slate-100 leading-relaxed">{quest.crisisScenario}</p>
           </div>
@@ -155,7 +191,7 @@ export const SynthesisCrisisModal: React.FC<SynthesisCrisisModalProps> = ({
                 </h3>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3" role="group" aria-label="Candidate science modules to wire">
                 {candidates.map((id) => {
                   const mod = getModuleById(id);
                   if (!mod) return null;
@@ -163,6 +199,8 @@ export const SynthesisCrisisModal: React.FC<SynthesisCrisisModalProps> = ({
                   return (
                     <button
                       key={id}
+                      type="button"
+                      aria-pressed={picked}
                       onClick={() => toggleCandidate(id)}
                       className={`p-3.5 rounded-2xl text-left border transition cursor-pointer ${
                         picked
@@ -181,12 +219,13 @@ export const SynthesisCrisisModal: React.FC<SynthesisCrisisModalProps> = ({
               </div>
 
               {loomError && (
-                <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-400/40 text-xs text-rose-200">
+                <div role="status" className="p-3 rounded-xl bg-rose-500/15 border border-rose-400/40 text-xs text-rose-200">
                   {loomError}
                 </div>
               )}
 
               <button
+                type="button"
                 onClick={verifyLoom}
                 disabled={selectedIds.length !== 3}
                 className={`w-full py-3 rounded-xl font-bold text-sm transition ${
@@ -201,7 +240,7 @@ export const SynthesisCrisisModal: React.FC<SynthesisCrisisModalProps> = ({
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
               <div className="lg:col-span-6 space-y-3">
-                <div ref={hostRef} className="w-full h-64 rounded-2xl overflow-hidden border border-slate-700/60" />
+                <div ref={hostRef} className="w-full h-56 sm:h-64 rounded-2xl overflow-hidden border border-slate-700/60" />
                 <div className="glass-card rounded-2xl p-4">
                   <div className="text-xs font-bold uppercase tracking-wider text-emerald-400 mb-1">
                     Cross-Disciplinary Causal Chain
@@ -227,51 +266,79 @@ export const SynthesisCrisisModal: React.FC<SynthesisCrisisModalProps> = ({
                 </div>
 
                 <div className="glass-card rounded-2xl p-4 space-y-3">
-                  {quest.controls.map((c) => (
-                    <div key={c.id} className="space-y-1">
-                      <div className="flex justify-between text-xs">
-                        <span className="text-slate-200 font-medium">{c.label}</span>
-                        <span className="font-mono-tech text-amber-300">
-                          {params[c.id]} {c.unit}
-                        </span>
+                  {quest.controls.map((c, idx) => {
+                    const inputId = `crisis-control-${quest.id}-${c.id}`;
+                    const currentVal = params[c.id] ?? c.defaultValue;
+                    const accessibleName = c.unit ? `${c.label} (${c.unit})` : c.label;
+                    const formattedVal = `${currentVal}${c.unit ? ` ${c.unit}` : ''}`;
+                    return (
+                      <div key={c.id} className="space-y-1">
+                        <div className="flex justify-between text-xs gap-2">
+                          <label htmlFor={inputId} className="text-slate-200 font-medium">
+                            {accessibleName}
+                          </label>
+                          <span className="font-mono-tech text-amber-300 shrink-0">
+                            {formattedVal}
+                          </span>
+                        </div>
+                        <input
+                          ref={idx === 0 ? firstSliderRef : undefined}
+                          id={inputId}
+                          type="range"
+                          min={c.min}
+                          max={c.max}
+                          step={c.step}
+                          value={currentVal}
+                          aria-label={accessibleName}
+                          aria-valuetext={formattedVal}
+                          onChange={(e) => setParams((p) => ({ ...p, [c.id]: Number(e.target.value) }))}
+                          className="w-full sci-slider"
+                        />
                       </div>
-                      <input
-                        type="range"
-                        min={c.min}
-                        max={c.max}
-                        step={c.step}
-                        value={params[c.id] ?? c.defaultValue}
-                        onChange={(e) => setParams((p) => ({ ...p, [c.id]: Number(e.target.value) }))}
-                        className="w-full sci-slider"
-                      />
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
 
                 <LiveTelemetryChart graph={sim.graph} accentColor="#f59e0b" />
 
-                <button
-                  disabled={!sim.goalMet}
-                  onClick={() => {
-                    audioEngine.playVictoryFanfare();
-                    onComplete(quest.id);
-                    onClose();
-                  }}
-                  className={`w-full py-3 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition ${
-                    sim.goalMet
-                      ? 'bg-gradient-to-r from-emerald-500 to-amber-400 text-slate-950 hover:brightness-110 cursor-pointer'
-                      : 'bg-slate-800 text-slate-500 cursor-not-allowed'
-                  }`}
-                >
-                  {sim.goalMet ? (
-                    <>
-                      <Sparkles className="w-4 h-4" />
-                      <span>{isCompleted ? 'Crisis Resolved (+0 XP Replay)' : 'Resolve Town Crisis (+300 XP)'}</span>
-                    </>
-                  ) : (
-                    <span>Stabilise All 3 Systems Above to Resolve</span>
-                  )}
-                </button>
+                {resolutionOutcome && (
+                  <div role="status" className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-400/40 text-xs text-emerald-200 flex items-center justify-between gap-3">
+                    <span>
+                      {resolutionOutcome.alreadyCompleted
+                        ? 'Already resolved — replay verified (+0 XP additional).'
+                        : `Town crisis resolved! (+${resolutionOutcome.awardedXp} XP awarded).`}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={onClose}
+                      className="px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 font-bold shrink-0 cursor-pointer"
+                    >
+                      Done
+                    </button>
+                  </div>
+                )}
+
+                {!resolutionOutcome && (
+                  <button
+                    type="button"
+                    disabled={!sim.goalMet}
+                    onClick={handleResolveCrisis}
+                    className={`w-full py-3 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition ${
+                      sim.goalMet
+                        ? 'bg-gradient-to-r from-emerald-500 to-amber-400 text-slate-950 hover:brightness-110 cursor-pointer'
+                        : 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                    }`}
+                  >
+                    {sim.goalMet ? (
+                      <>
+                        <Sparkles className="w-4 h-4" />
+                        <span>{isCompleted ? 'Verify Replay (+0 XP)' : 'Resolve Town Crisis (+300 XP)'}</span>
+                      </>
+                    ) : (
+                      <span>Stabilise All 3 Systems Above to Resolve</span>
+                    )}
+                  </button>
+                )}
               </div>
             </div>
           )}

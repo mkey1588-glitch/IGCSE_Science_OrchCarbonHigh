@@ -26,15 +26,18 @@ export interface LabControl {
   options?: LabControlOption[];
 }
 
+export type AssessmentTier = 'Core' | 'Extended';
+
 export interface LearningObjective {
   code: string;
-  tier: 'Core' | 'Extended';
+  tier: AssessmentTier;
   text: string;
+  syllabusRef?: string;
 }
 
 export interface QuizQuestion {
   question: string;
-  tier: 'Core' | 'Extended';
+  tier: AssessmentTier;
   options: string[];
   correctIndex: number;
   explanation: string;
@@ -53,6 +56,7 @@ export interface ScienceModule {
   questBrief: string;
   keyEquations: string[];
   keyFacts?: string[];
+  syllabusMappingNote?: string;
   objectives: LearningObjective[];
   controls: LabControl[];
   missionGoalDescription: string;
@@ -73,6 +77,8 @@ export interface SimulationGraph {
   points: { x: number; y: number }[];
   markerX: number;
   markerY: number;
+  xDecimals?: number;
+  yDecimals?: number;
   secondaryPoints?: { x: number; y: number }[];
 }
 
@@ -135,6 +141,7 @@ export interface District {
 
 export interface GameSaveState {
   completedModules: string[];
+  coreCompletedModules: string[];
   completedSyntheses: string[];
   discoveredLandmarks: string[];
   activeDistrict: DistrictId;
@@ -143,4 +150,11 @@ export interface GameSaveState {
   muted: boolean;
   xp: number;
   hasStarted: boolean;
+  rewardLedger?: Record<string, number>;
+  resetEpoch?: number;
+}
+
+export interface RewardResult {
+  awardedXp: number;
+  alreadyCompleted: boolean;
 }

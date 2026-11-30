@@ -15,7 +15,7 @@ import {
   X,
   ZoomIn,
 } from 'lucide-react';
-import { ScienceModule } from '../types/science';
+import { AssessmentTier, RewardResult, ScienceModule } from '../types/science';
 import { getLinksForModule, getModuleById } from '../data';
 import { evaluateModuleSimulation } from '../simulation/scienceMath';
 import { createLabSceneController } from '../simulation/renderers/labSceneFactory';
@@ -23,11 +23,15 @@ import { disposeObjectTree } from '../simulation/renderers/labUtils';
 import { applyStudioIBL } from '../graphics/pbrMaterials';
 import { LiveTelemetryChart } from './LiveTelemetryChart';
 import { audioEngine } from '../audio/audioEngine';
+import { useAccessibleDialog } from './useAccessibleDialog';
 
 interface LabWorkbenchModalProps {
   module: ScienceModule;
+  initialAssessmentTier?: AssessmentTier;
   completedModules: string[];
-  onCompleteModule: (moduleId: string, multiplier: number) => void;
+  coreCompletedModules: string[];
+  onCompleteModule: (moduleId: string, multiplier: number) => RewardResult;
+  onCompleteCoreModule: (moduleId: string, multiplier: number) => RewardResult;
   onJumpToModule: (moduleId: string) => void;
   onClose: () => void;
 }
@@ -40,8 +44,11 @@ const DISC_ACCENT: Record<string, string> = {
 
 export const LabWorkbenchModal: React.FC<LabWorkbenchModalProps> = ({
   module,
+  initialAssessmentTier = 'Extended',
   completedModules,
+  coreCompletedModules,
   onCompleteModule,
+  onCompleteCoreModule,
   onJumpToModule,
   onClose,
 }) => {
@@ -52,9 +59,26 @@ export const LabWorkbenchModal: React.FC<LabWorkbenchModalProps> = ({
 
   const [params, setParams] = useState<Record<string, number>>(defaultParams);
   const [selectedAnswers, setSelectedAnswers] = useState<Record<number, number>>({});
+  const [assessmentTier, setAssessmentTier] = useState<AssessmentTier>(initialAssessmentTier);
   const [showQuiz, setShowQuiz] = useState(false);
   const [quizSubmitted, setQuizSubmitted] = useState(false);
+  const [submissionOutcome, setSubmissionOutcome] = useState<{
+    awardedXp: number;
+    alreadyCompleted: boolean;
+    tier: AssessmentTier;
+  } | null>(null);
   const [activeTab, setActiveTab] = useState<'experiment' | 'objectives' | 'synapses'>('experiment');
+
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const quizStartRef = useRef<HTMLButtonElement>(null);
+
+  useAccessibleDialog({
+    dialogRef,
+    isOpen: true,
+    onClose,
+    initialFocusRef: closeBtnRef,
+  });
 
   const camPresetRef = useRef<{ yaw: number; pitch: number; dist: number; autoRotate: boolean }>({
     yaw: 0.45,
@@ -66,11 +90,13 @@ export const LabWorkbenchModal: React.FC<LabWorkbenchModalProps> = ({
   useEffect(() => {
     setParams(defaultParams);
     setSelectedAnswers({});
+    setAssessmentTier(initialAssessmentTier);
     setShowQuiz(false);
     setQuizSubmitted(false);
+    setSubmissionOutcome(null);
     setActiveTab('experiment');
     camPresetRef.current = { yaw: 0.45, pitch: 0.38, dist: 6.8, autoRotate: true };
-  }, [module.id, defaultParams]);
+  }, [module.id, defaultParams, initialAssessmentTier]);
 
   const sim = useMemo(() => evaluateModuleSimulation(module.id, params), [module.id, params]);
 
@@ -246,16 +272,48 @@ export const LabWorkbenchModal: React.FC<LabWorkbenchModalProps> = ({
     controllerRef.current?.updateParams(params, sim);
   }, [params, sim]);
 
-  const allQuizCorrect = module.quiz.every((q, idx) => selectedAnswers[idx] === q.correctIndex);
-  const isCompleted = completedModules.includes(module.id);
+  useEffect(() => {
+    if (!showQuiz) return;
+    quizStartRef.current?.focus({ preventScroll: true });
+  }, [showQuiz]);
+
+  const activeQuiz = useMemo(() => {
+    const coreOnly = module.quiz.filter((q) => q.tier === 'Core');
+    if (assessmentTier === 'Core' && coreOnly.length > 0) {
+      return coreOnly;
+    }
+    return module.quiz;
+  }, [module.quiz, assessmentTier]);
+
+  const allQuizCorrect = activeQuiz.every((q, idx) => selectedAnswers[idx] === q.correctIndex);
+  const isCompletedFull = completedModules.includes(module.id);
+  const isCompletedCoreOnly = !isCompletedFull && coreCompletedModules.includes(module.id);
+
+  const handleSelectTier = (nextTier: AssessmentTier) => {
+    audioEngine.playClick();
+    setAssessmentTier(nextTier);
+    setSelectedAnswers({});
+    setQuizSubmitted(false);
+    setSubmissionOutcome(null);
+  };
 
   const handleSubmitQuiz = () => {
+    if (!sim.goalMet) return;
     setQuizSubmitted(true);
     if (allQuizCorrect) {
       audioEngine.playVictoryFanfare();
-      onCompleteModule(module.id, bonusMultiplier);
+      const res =
+        assessmentTier === 'Core'
+          ? onCompleteCoreModule(module.id, bonusMultiplier)
+          : onCompleteModule(module.id, bonusMultiplier);
+      setSubmissionOutcome({
+        awardedXp: res.awardedXp,
+        alreadyCompleted: res.alreadyCompleted,
+        tier: assessmentTier,
+      });
     } else {
       audioEngine.playClick();
+      setSubmissionOutcome(null);
     }
   };
 
@@ -263,9 +321,16 @@ export const LabWorkbenchModal: React.FC<LabWorkbenchModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-40 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-2 md:p-4">
-      <div className="glass-panel w-full max-w-7xl h-[94vh] rounded-3xl overflow-hidden flex flex-col">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="lab-modal-title"
+        tabIndex={-1}
+        className="glass-panel w-full max-w-7xl h-[94vh] rounded-3xl overflow-hidden flex flex-col"
+      >
         {/* Header */}
-        <div className="px-5 py-3 border-b border-slate-700/60 flex items-center justify-between gap-4 bg-slate-900/65">
+        <div className="px-4 sm:px-5 py-3 border-b border-slate-700/60 flex items-center justify-between gap-3 bg-slate-900/65 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <span
               className="px-2.5 py-1 rounded-lg font-mono-tech text-xs font-bold text-slate-950 shrink-0"
@@ -274,15 +339,19 @@ export const LabWorkbenchModal: React.FC<LabWorkbenchModalProps> = ({
               {module.id}
             </span>
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h2 className="text-sm md:text-lg font-bold text-white truncate">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 id="lab-modal-title" className="text-sm md:text-lg font-bold text-white truncate">
                   {module.questTitle}
                 </h2>
-                {isCompleted && (
+                {isCompletedFull ? (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shrink-0">
-                    <CheckCircle2 className="w-3 h-3" /> Mastered
+                    <CheckCircle2 className="w-3 h-3" /> Mastered (Full)
                   </span>
-                )}
+                ) : isCompletedCoreOnly ? (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] bg-sky-500/20 text-sky-300 border border-sky-500/40 shrink-0">
+                    <CheckCircle2 className="w-3 h-3" /> Core Completed (Supplement Pending)
+                  </span>
+                ) : null}
               </div>
               <p className="text-xs text-slate-400 truncate">
                 {module.code} · {module.title} · Mentor: {module.npcName}
@@ -298,19 +367,22 @@ export const LabWorkbenchModal: React.FC<LabWorkbenchModalProps> = ({
               </span>
             )}
             <button
+              ref={closeBtnRef}
+              type="button"
               onClick={onClose}
+              aria-label={`Close ${module.questTitle} and return`}
               className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition cursor-pointer"
-              title="Return to Veridia Harbor [Esc]"
+              title="Close Lab [Esc]"
             >
               <X className="w-5 h-5" />
             </button>
           </div>
         </div>
 
-        {/* Main Body: Side-by-side at md+ */}
-        <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-12">
-          {/* Left 3D Virtual Experiment Column (Scenario strip ABOVE + Unobstructed 3D Canvas + Telemetry strip BELOW) */}
-          <div className="md:col-span-7 flex flex-col bg-slate-950 border-b md:border-b-0 md:border-r border-slate-700/60 min-h-[340px]">
+        {/* Main Body: Side-by-side at md+, single scrollable flow at 390x844 mobile */}
+        <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-12 overflow-y-auto md:overflow-hidden custom-scroll">
+          {/* Left 3D Virtual Experiment Column */}
+          <div className="md:col-span-7 flex flex-col bg-slate-950 border-b md:border-b-0 md:border-r border-slate-700/60 min-h-[270px] md:min-h-[340px]">
             {/* Compact Everyday Scenario Bar Above 3D Viewport */}
             <div className="px-4 py-2 bg-slate-900/75 border-b border-slate-800 flex items-center justify-between gap-3">
               <p className="text-xs text-slate-200 leading-snug line-clamp-2">
@@ -321,27 +393,33 @@ export const LabWorkbenchModal: React.FC<LabWorkbenchModalProps> = ({
               </p>
               <div className="flex items-center gap-1 shrink-0">
                 <button
+                  type="button"
                   onClick={() => {
                     camPresetRef.current = { yaw: 0.45, pitch: 0.38, dist: 6.8, autoRotate: true };
                   }}
+                  aria-label="Reset 3D apparatus camera"
                   className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[10px] text-slate-300 flex items-center gap-1 cursor-pointer"
                   title="Reset 3D Camera"
                 >
                   <Eye className="w-3 h-3" /> Reset
                 </button>
                 <button
+                  type="button"
                   onClick={() => {
                     camPresetRef.current.dist = Math.max(4.0, camPresetRef.current.dist - 1.2);
                   }}
+                  aria-label="Zoom in 3D apparatus camera"
                   className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[10px] text-slate-300 flex items-center gap-1 cursor-pointer"
                   title="Zoom In"
                 >
                   <ZoomIn className="w-3 h-3" /> Zoom+
                 </button>
                 <button
+                  type="button"
                   onClick={() => {
                     camPresetRef.current = { yaw: 0.0, pitch: 1.15, dist: 7.5, autoRotate: false };
                   }}
+                  aria-label="Switch to top-down 3D camera view"
                   className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[10px] text-slate-300 cursor-pointer"
                   title="Top-Down View"
                 >
@@ -351,7 +429,7 @@ export const LabWorkbenchModal: React.FC<LabWorkbenchModalProps> = ({
             </div>
 
             {/* Completely Unobstructed 3D Canvas */}
-            <div className="relative flex-1 min-h-[240px]">
+            <div className="relative flex-1 min-h-[200px] md:min-h-[240px]">
               <div ref={canvasHostRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
               <div className="absolute top-2.5 right-3 pointer-events-none text-[10px] px-2.5 py-1 rounded-full bg-slate-900/70 border border-slate-700/60 text-slate-400">
                 Drag Orbit · Scroll Zoom
@@ -385,25 +463,34 @@ export const LabWorkbenchModal: React.FC<LabWorkbenchModalProps> = ({
           </div>
 
           {/* Right Panel: Controls, Live Graph, Objectives & Key Facts, Synapses, Quiz */}
-          <div className="md:col-span-5 flex flex-col min-h-0 bg-slate-900/45">
-            <div className="px-4 pt-3 pb-2 border-b border-slate-700/50 flex items-center gap-1.5">
+          <div className="md:col-span-5 flex flex-col md:min-h-0 bg-slate-900/45">
+            <div className="px-4 pt-3 pb-2 border-b border-slate-700/50 flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Laboratory workspace sections">
               <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'experiment'}
                 onClick={() => setActiveTab('experiment')}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
                   activeTab === 'experiment' ? 'bg-sky-500 text-slate-950' : 'text-slate-300 hover:bg-slate-800'
                 }`}
               >
-                3D Experiment & Data
+                3D Experiment &amp; Data
               </button>
               <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'objectives'}
                 onClick={() => setActiveTab('objectives')}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
                   activeTab === 'objectives' ? 'bg-sky-500 text-slate-950' : 'text-slate-300 hover:bg-slate-800'
                 }`}
               >
-                Syllabus & Facts ({module.objectives.length})
+                Syllabus &amp; Facts ({module.objectives.length})
               </button>
               <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'synapses'}
                 onClick={() => setActiveTab('synapses')}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
                   activeTab === 'synapses' ? 'bg-purple-500 text-white' : 'text-slate-300 hover:bg-slate-800'
@@ -413,7 +500,7 @@ export const LabWorkbenchModal: React.FC<LabWorkbenchModalProps> = ({
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto custom-scroll p-4 space-y-3.5">
+            <div className="md:flex-1 md:overflow-y-auto custom-scroll p-4 space-y-3.5">
               {activeTab === 'experiment' && (
                 <>
                   <div
@@ -454,64 +541,80 @@ export const LabWorkbenchModal: React.FC<LabWorkbenchModalProps> = ({
                         Interactive Apparatus Controls
                       </span>
                       <button
+                        type="button"
                         onClick={() => {
                           audioEngine.playClick();
                           setParams(defaultParams);
                         }}
+                        aria-label="Reset apparatus controls to defaults"
                         className="text-[11px] text-slate-400 hover:text-white flex items-center gap-1 cursor-pointer"
                       >
-                        <RotateCcw className="w-3 h-3" /> Reset
+                        <RotateCcw className="w-3 h-3" /> Reset Controls
                       </button>
                     </div>
 
-                    {module.controls.map((ctrl) => (
-                      <div key={ctrl.id} className="space-y-1.5">
-                        <div className="flex items-center justify-between text-xs">
-                          <label className="font-medium text-slate-200">{ctrl.label}</label>
-                          <span className="font-mono-tech text-sky-300 font-semibold">
-                            {ctrl.options
-                              ? ctrl.options.find((o) => o.value === params[ctrl.id])?.label ?? params[ctrl.id]
-                              : `${params[ctrl.id]} ${ctrl.unit}`}
-                          </span>
-                        </div>
+                    {module.controls.map((ctrl) => {
+                      const controlInputId = `lab-control-${module.id}-${ctrl.id}`;
+                      const currentVal = params[ctrl.id] ?? ctrl.defaultValue;
+                      const formattedVal = ctrl.options
+                        ? ctrl.options.find((o) => o.value === currentVal)?.label ?? String(currentVal)
+                        : `${ctrl.step < 0.1 ? currentVal.toFixed(2) : currentVal}${ctrl.unit ? ` ${ctrl.unit}` : ''}`;
+                      const accessibleName = ctrl.unit ? `${ctrl.label} (${ctrl.unit})` : ctrl.label;
 
-                        {ctrl.options ? (
-                          <div className="grid grid-cols-2 gap-1.5">
-                            {ctrl.options.map((opt) => {
-                              const active = params[ctrl.id] === opt.value;
-                              return (
-                                <button
-                                  key={opt.value}
-                                  onClick={() => {
-                                    audioEngine.playClick();
-                                    setParams((prev) => ({ ...prev, [ctrl.id]: opt.value }));
-                                  }}
-                                  className={`px-2.5 py-2 rounded-xl text-[11px] font-medium border text-left transition cursor-pointer ${
-                                    active
-                                      ? 'bg-sky-500/20 border-sky-400 text-white'
-                                      : 'bg-slate-900/60 border-slate-700/60 text-slate-300 hover:border-slate-500'
-                                  }`}
-                                >
-                                  {opt.label}
-                                </button>
-                              );
-                            })}
+                      return (
+                        <div key={ctrl.id} className="space-y-1.5">
+                          <div className="flex items-center justify-between text-xs gap-2">
+                            <label htmlFor={ctrl.options ? undefined : controlInputId} className="font-medium text-slate-200">
+                              {accessibleName}
+                            </label>
+                            <span className="font-mono-tech text-sky-300 font-semibold shrink-0">
+                              {formattedVal}
+                            </span>
                           </div>
-                        ) : (
-                          <input
-                            type="range"
-                            min={ctrl.min}
-                            max={ctrl.max}
-                            step={ctrl.step}
-                            value={params[ctrl.id] ?? ctrl.defaultValue}
-                            onChange={(e) => {
-                              setParams((prev) => ({ ...prev, [ctrl.id]: Number(e.target.value) }));
-                            }}
-                            className="w-full sci-slider"
-                          />
-                        )}
-                      </div>
-                    ))}
+
+                          {ctrl.options ? (
+                            <div className="grid grid-cols-2 gap-1.5" role="group" aria-label={accessibleName}>
+                              {ctrl.options.map((opt) => {
+                                const active = currentVal === opt.value;
+                                return (
+                                  <button
+                                    key={opt.value}
+                                    type="button"
+                                    aria-pressed={active}
+                                    onClick={() => {
+                                      audioEngine.playClick();
+                                      setParams((prev) => ({ ...prev, [ctrl.id]: opt.value }));
+                                    }}
+                                    className={`px-2.5 py-2 rounded-xl text-[11px] font-medium border text-left transition cursor-pointer ${
+                                      active
+                                        ? 'bg-sky-500/20 border-sky-400 text-white'
+                                        : 'bg-slate-900/60 border-slate-700/60 text-slate-300 hover:border-slate-500'
+                                    }`}
+                                  >
+                                    {opt.label}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          ) : (
+                            <input
+                              id={controlInputId}
+                              type="range"
+                              min={ctrl.min}
+                              max={ctrl.max}
+                              step={ctrl.step}
+                              value={currentVal}
+                              aria-label={accessibleName}
+                              aria-valuetext={formattedVal}
+                              onChange={(e) => {
+                                setParams((prev) => ({ ...prev, [ctrl.id]: Number(e.target.value) }));
+                              }}
+                              className="w-full sci-slider"
+                            />
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
 
                   <LiveTelemetryChart graph={sim.graph} accentColor={accent} />
@@ -521,15 +624,19 @@ export const LabWorkbenchModal: React.FC<LabWorkbenchModalProps> = ({
                       <div className="flex items-center justify-between gap-3">
                         <div>
                           <div className="text-xs font-bold text-white">
-                            Complete Quest & Verify Mastery ({module.quiz.length} Questions)
+                            Complete Quest &amp; Verify Mastery ({activeQuiz.length}{' '}
+                            {assessmentTier === 'Core' ? 'Core' : 'Core + Supplement'} Questions)
                           </div>
                           <div className="text-[11px] text-slate-400">
                             {sim.goalMet
-                              ? 'Experiment complete! Pass the Core & Extended check to earn XP.'
+                              ? assessmentTier === 'Core'
+                                ? 'Experiment target achieved! Pass Core check (no Supplement credit).'
+                                : 'Experiment complete! Pass Core + Supplement mastery check to earn full XP.'
                               : 'Solve the 3D virtual experiment target above first, or preview questions.'}
                           </div>
                         </div>
                         <button
+                          type="button"
                           onClick={() => {
                             audioEngine.playClick();
                             setShowQuiz(true);
@@ -540,16 +647,20 @@ export const LabWorkbenchModal: React.FC<LabWorkbenchModalProps> = ({
                               : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600'
                           }`}
                         >
-                          {isCompleted ? 'Review Quiz' : 'Mastery Check →'}
+                          {isCompletedFull ? 'Review Quiz' : 'Mastery Check →'}
                         </button>
                       </div>
                     ) : (
                       <div className="space-y-4">
-                        <div className="flex items-center justify-between">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
                           <span className="text-xs font-bold uppercase tracking-wider text-emerald-300 flex items-center gap-1.5">
-                            <Award className="w-4 h-4" /> IGCSE Core & Extended Mastery Check
+                            <Award className="w-4 h-4" />
+                            {assessmentTier === 'Core'
+                              ? 'Core Mastery Check (No Supplement Credit)'
+                              : 'Full Mastery Check (Core + Supplement)'}
                           </span>
                           <button
+                            type="button"
                             onClick={() => setShowQuiz(false)}
                             className="text-xs text-slate-400 hover:text-white cursor-pointer"
                           >
@@ -557,8 +668,36 @@ export const LabWorkbenchModal: React.FC<LabWorkbenchModalProps> = ({
                           </button>
                         </div>
 
-                        {module.quiz.map((q, qIdx) => (
-                          <div key={qIdx} className="space-y-2 border-t border-slate-700/50 pt-3">
+                        <div className="flex items-center gap-1.5" role="group" aria-label="Assessment tier path">
+                          <button
+                            ref={quizStartRef}
+                            type="button"
+                            aria-pressed={assessmentTier === 'Core'}
+                            onClick={() => handleSelectTier('Core')}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer ${
+                              assessmentTier === 'Core'
+                                ? 'bg-sky-500 text-slate-950'
+                                : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                            }`}
+                          >
+                            Core Only
+                          </button>
+                          <button
+                            type="button"
+                            aria-pressed={assessmentTier === 'Extended'}
+                            onClick={() => handleSelectTier('Extended')}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer ${
+                              assessmentTier === 'Extended'
+                                ? 'bg-purple-500 text-white'
+                                : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                            }`}
+                          >
+                            Full (Core + Supplement)
+                          </button>
+                        </div>
+
+                        {activeQuiz.map((q, qIdx) => (
+                          <div key={`${assessmentTier}-${qIdx}`} className="space-y-2 border-t border-slate-700/50 pt-3">
                             <div className="flex items-start gap-2">
                               <span
                                 className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
@@ -567,13 +706,13 @@ export const LabWorkbenchModal: React.FC<LabWorkbenchModalProps> = ({
                                     : 'bg-sky-500/20 text-sky-300 border border-sky-400/30'
                                 }`}
                               >
-                                {q.tier}
+                                {q.tier === 'Extended' ? 'Supplement' : 'Core'}
                               </span>
                               <p className="text-xs font-medium text-slate-100 leading-relaxed">
                                 {q.question}
                               </p>
                             </div>
-                            <div className="space-y-1.5">
+                            <div className="space-y-1.5" role="group" aria-label={`Answer choices for question ${qIdx + 1}`}>
                               {q.options.map((opt, oIdx) => {
                                 const picked = selectedAnswers[qIdx] === oIdx;
                                 const right = quizSubmitted && oIdx === q.correctIndex;
@@ -581,6 +720,8 @@ export const LabWorkbenchModal: React.FC<LabWorkbenchModalProps> = ({
                                 return (
                                   <button
                                     key={oIdx}
+                                    type="button"
+                                    aria-pressed={picked}
                                     onClick={() =>
                                       setSelectedAnswers((prev) => ({ ...prev, [qIdx]: oIdx }))
                                     }
@@ -607,7 +748,24 @@ export const LabWorkbenchModal: React.FC<LabWorkbenchModalProps> = ({
                           </div>
                         ))}
 
+                        {quizSubmitted && !allQuizCorrect && (
+                          <div role="status" className="p-2.5 rounded-xl bg-rose-500/15 border border-rose-400/40 text-[11px] text-rose-200">
+                            Check your highlighted answers above (+0 XP awarded until every question is correct).
+                          </div>
+                        )}
+
+                        {submissionOutcome && (
+                          <div role="status" className="p-2.5 rounded-xl bg-emerald-500/15 border border-emerald-400/40 text-[11px] text-emerald-200">
+                            {submissionOutcome.alreadyCompleted
+                              ? `Already mastered — replay verified (+0 XP additional).`
+                              : submissionOutcome.tier === 'Core'
+                              ? `Core path completed! (+${submissionOutcome.awardedXp} XP · Zero Supplement credit granted). Switch to Full (Core + Supplement) anytime to earn the remaining Supplement mastery.`
+                              : `Full mastery unlocked! (+${submissionOutcome.awardedXp} XP).`}
+                          </div>
+                        )}
+
                         <button
+                          type="button"
                           onClick={handleSubmitQuiz}
                           disabled={!sim.goalMet}
                           className={`w-full py-2.5 rounded-xl text-xs font-bold transition ${
@@ -617,9 +775,13 @@ export const LabWorkbenchModal: React.FC<LabWorkbenchModalProps> = ({
                           }`}
                         >
                           {!sim.goalMet
-                            ? 'Complete the 3D Experiment Target Above First'
-                            : quizSubmitted && allQuizCorrect
-                            ? `Quest Mastered! (+${Math.round(120 * bonusMultiplier)} XP)`
+                            ? 'Complete the 3D Experiment Target Above First (+0 XP)'
+                            : submissionOutcome
+                            ? submissionOutcome.alreadyCompleted
+                              ? 'Replay Verified (+0 XP)'
+                              : submissionOutcome.tier === 'Core'
+                              ? `Core Completed! (+${submissionOutcome.awardedXp} XP · No Supplement Credit)`
+                              : `Quest Mastered! (+${submissionOutcome.awardedXp} XP)`
                             : 'Submit Answers & Complete Quest'}
                         </button>
                       </div>
@@ -635,11 +797,16 @@ export const LabWorkbenchModal: React.FC<LabWorkbenchModalProps> = ({
                       NPC Quest Briefing — {module.npcName}
                     </div>
                     <p className="text-xs text-slate-200 leading-relaxed">{module.questBrief}</p>
+                    {module.syllabusMappingNote && (
+                      <p className="text-[11px] font-mono-tech text-sky-300 mt-2">
+                        {module.syllabusMappingNote}
+                      </p>
+                    )}
                   </div>
 
                   <div className="glass-card rounded-2xl p-4">
                     <div className="text-xs font-bold uppercase tracking-wider text-sky-400 mb-2">
-                      Key Equations & Principles
+                      Key Equations &amp; Principles
                     </div>
                     <div className="space-y-1.5">
                       {module.keyEquations.map((eq, i) => (
@@ -685,11 +852,11 @@ export const LabWorkbenchModal: React.FC<LabWorkbenchModalProps> = ({
                               : 'bg-sky-500/20 text-sky-300'
                           }`}
                         >
-                          {lo.tier}
+                          {lo.tier === 'Extended' ? 'Supplement' : 'Core'}
                         </span>
                         <div>
                           <span className="font-mono-tech text-[11px] text-slate-400 mr-1.5">
-                            [{lo.code}]
+                            [{lo.syllabusRef ?? lo.code}]
                           </span>
                           <span className="text-xs text-slate-200">{lo.text}</span>
                         </div>
@@ -739,6 +906,7 @@ export const LabWorkbenchModal: React.FC<LabWorkbenchModalProps> = ({
                         </p>
                         {other && (
                           <button
+                            type="button"
                             onClick={() => onJumpToModule(other.id)}
                             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-sky-500/20 border border-slate-600 text-xs font-medium text-sky-200 cursor-pointer"
                           >

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { DISTRICTS, SCANNER_LANDMARKS, SYNTHESIS_QUESTS, getModuleById } from './data';
-import { DistrictId, ScannerLandmark } from './types/science';
+import { AssessmentTier, DistrictId, RewardResult, ScannerLandmark } from './types/science';
 import { useGameStore } from './state/useGameStore';
 import { OverworldCanvas, NearbyPrompt } from './world/OverworldCanvas';
 import { TitleOverlay } from './components/TitleOverlay';
@@ -16,6 +16,7 @@ export default function App() {
     save,
     startGame,
     completeModule,
+    completeCoreModule,
     completeSynthesis,
     discoverLandmark,
     setActiveDistrict,
@@ -25,18 +26,19 @@ export default function App() {
   } = useGameStore();
 
   const [activeModuleId, setActiveModuleId] = useState<string | null>(null);
+  const [activeAssessmentTier, setActiveAssessmentTier] = useState<AssessmentTier>('Extended');
   const [activeSynthesisId, setActiveSynthesisId] = useState<string | null>(null);
   const [nexusOpen, setNexusOpen] = useState(false);
   const [codexOpen, setCodexOpen] = useState(false);
 
   const [nearby, setNearby] = useState<NearbyPrompt | null>(null);
   const [activeLandmark, setActiveLandmark] = useState<ScannerLandmark | null>(null);
+  const [lastScanReward, setLastScanReward] = useState<RewardResult | null>(null);
   const [scannerNonce, setScannerNonce] = useState(0);
   const [teleportSignal, setTeleportSignal] = useState<{ id: DistrictId; nonce: number } | null>(null);
 
-  const modalOpen = Boolean(
-    !save.hasStarted || activeModuleId || activeSynthesisId || nexusOpen || codexOpen
-  );
+  const subModalOpen = Boolean(activeModuleId || activeSynthesisId);
+  const modalOpen = Boolean(!save.hasStarted || subModalOpen || nexusOpen || codexOpen);
 
   const handleFastTravel = useCallback(
     (id: DistrictId) => {
@@ -57,7 +59,8 @@ export default function App() {
         : districtLandmarks[0];
     if (pick) {
       setActiveLandmark(pick);
-      discoverLandmark(pick.id);
+      const reward = discoverLandmark(pick.id);
+      setLastScanReward(reward);
     }
   }, [save.activeDistrict, nearby, discoverLandmark]);
 
@@ -65,6 +68,7 @@ export default function App() {
     (kind: 'module' | 'synthesis' | 'landmark', id: string) => {
       audioEngine.playClick();
       if (kind === 'module') {
+        setActiveAssessmentTier('Extended');
         setActiveModuleId(id);
       } else if (kind === 'synthesis') {
         setActiveSynthesisId(id);
@@ -73,48 +77,40 @@ export default function App() {
         if (lm) {
           audioEngine.playScannerPulse();
           setActiveLandmark(lm);
-          discoverLandmark(lm.id);
+          const reward = discoverLandmark(lm.id);
+          setLastScanReward(reward);
         }
       }
     },
     [discoverLandmark]
   );
 
-  // Global keyboard shortcuts
+  // Global world keyboard shortcuts (modals handle Escape, Tab focus trap, and form controls)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      const key = e.key.toLowerCase();
-
-      if (key === 'escape') {
-        setActiveModuleId(null);
-        setActiveSynthesisId(null);
-        setNexusOpen(false);
-        setCodexOpen(false);
+      if (
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement ||
+        e.target instanceof HTMLSelectElement
+      ) {
         return;
       }
+      if (!save.hasStarted || modalOpen) return;
 
-      if (!save.hasStarted) return;
-
-      if (key === 'n') {
-        setActiveModuleId(null);
-        setActiveSynthesisId(null);
-        setCodexOpen(false);
-        setNexusOpen((v) => !v);
+      const key = e.key.toLowerCase();
+      if (key === 'escape') {
+        setActiveLandmark(null);
+      } else if (key === 'n') {
+        setNexusOpen(true);
       } else if (key === 'c') {
-        setActiveModuleId(null);
-        setActiveSynthesisId(null);
-        setNexusOpen(false);
-        setCodexOpen((v) => !v);
-      } else if (!modalOpen) {
-        if (key === 'f') {
-          handleTriggerScanner();
-        } else if (key === 'e' && nearby) {
-          handleSelectBeacon(nearby.kind, nearby.id);
-        } else if (['1', '2', '3', '4', '5', '6'].includes(key)) {
-          const dist = DISTRICTS[Number(key) - 1];
-          if (dist) handleFastTravel(dist.id);
-        }
+        setCodexOpen(true);
+      } else if (key === 'f') {
+        handleTriggerScanner();
+      } else if (key === 'e' && nearby) {
+        handleSelectBeacon(nearby.kind, nearby.id);
+      } else if (['1', '2', '3', '4', '5', '6'].includes(key)) {
+        const dist = DISTRICTS[Number(key) - 1];
+        if (dist) handleFastTravel(dist.id);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -128,78 +124,74 @@ export default function App() {
 
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-[#060913]">
-      {/* 3D Veridia Harbor Open World */}
-      <OverworldCanvas
-        paused={modalOpen}
-        timeOfDay={save.timeOfDay}
-        completedModules={save.completedModules}
-        completedSyntheses={save.completedSyntheses}
-        discoveredLandmarks={save.discoveredLandmarks}
-        teleportDistrictSignal={teleportSignal}
-        scannerPulseNonce={scannerNonce}
-        onDistrictChange={setActiveDistrict}
-        onNearbyChange={setNearby}
-        onSelectBeacon={handleSelectBeacon}
-      />
-
-      {/* In-Game HUD */}
-      {save.hasStarted && (
-        <HUD
-          activeDistrict={save.activeDistrict}
+      {/* Background Overworld & HUD layer made inert while any modal dialog is open */}
+      <div
+        data-world-layer
+        className="relative w-full h-full"
+        inert={modalOpen || undefined}
+        aria-hidden={modalOpen || undefined}
+      >
+        <OverworldCanvas
+          paused={modalOpen}
+          timeOfDay={save.timeOfDay}
           completedModules={save.completedModules}
           completedSyntheses={save.completedSyntheses}
-          xp={save.xp}
-          timeOfDay={save.timeOfDay}
-          muted={save.muted}
-          educatorUnlockAll={save.educatorUnlockAll}
-          nearby={nearby}
-          activeLandmark={activeLandmark}
-          onFastTravel={handleFastTravel}
-          onTriggerScanner={handleTriggerScanner}
-          onOpenNexus={() => {
-            audioEngine.playClick();
-            setNexusOpen(true);
-          }}
-          onOpenCodex={() => {
-            audioEngine.playClick();
-            setCodexOpen(true);
-          }}
-          onOpenModule={(id) => {
-            audioEngine.playClick();
-            setActiveModuleId(id);
-          }}
-          onOpenSynthesis={(id) => {
-            audioEngine.playClick();
-            setActiveSynthesisId(id);
-          }}
-          onCycleTime={cycleTimeOfDay}
-          onToggleMute={toggleMuted}
-          onToggleEducator={toggleEducatorUnlock}
-          onDismissLandmark={() => setActiveLandmark(null)}
+          discoveredLandmarks={save.discoveredLandmarks}
+          teleportDistrictSignal={teleportSignal}
+          scannerPulseNonce={scannerNonce}
+          onDistrictChange={setActiveDistrict}
+          onNearbyChange={setNearby}
+          onSelectBeacon={handleSelectBeacon}
         />
-      )}
+
+        {save.hasStarted && (
+          <HUD
+            activeDistrict={save.activeDistrict}
+            completedModules={save.completedModules}
+            coreCompletedModules={save.coreCompletedModules ?? []}
+            completedSyntheses={save.completedSyntheses}
+            xp={save.xp}
+            timeOfDay={save.timeOfDay}
+            muted={save.muted}
+            educatorUnlockAll={save.educatorUnlockAll}
+            nearby={nearby}
+            activeLandmark={activeLandmark}
+            lastScanReward={lastScanReward}
+            onFastTravel={handleFastTravel}
+            onTriggerScanner={handleTriggerScanner}
+            onOpenNexus={() => {
+              audioEngine.playClick();
+              setNexusOpen(true);
+            }}
+            onOpenCodex={() => {
+              audioEngine.playClick();
+              setCodexOpen(true);
+            }}
+            onOpenModule={(id) => {
+              audioEngine.playClick();
+              setActiveAssessmentTier('Extended');
+              setActiveModuleId(id);
+            }}
+            onOpenSynthesis={(id) => {
+              audioEngine.playClick();
+              setActiveSynthesisId(id);
+            }}
+            onCycleTime={cycleTimeOfDay}
+            onToggleMute={toggleMuted}
+            onToggleEducator={toggleEducatorUnlock}
+            onDismissLandmark={() => setActiveLandmark(null)}
+          />
+        )}
+      </div>
 
       {/* Title Screen */}
-      {!save.hasStarted && !codexOpen && (
+      {!save.hasStarted && (
         <TitleOverlay
           hasProgress={save.completedModules.length > 0}
           completedCount={save.completedModules.length}
+          suspended={codexOpen || subModalOpen}
           onStart={startGame}
           onOpenCodex={() => setCodexOpen(true)}
-        />
-      )}
-
-      {/* 3D Virtual Lab Workbench */}
-      {activeModule && (
-        <LabWorkbenchModal
-          module={activeModule}
-          completedModules={save.completedModules}
-          onCompleteModule={completeModule}
-          onJumpToModule={(id) => {
-            audioEngine.playClick();
-            setActiveModuleId(id);
-          }}
-          onClose={() => setActiveModuleId(null)}
         />
       )}
 
@@ -207,17 +199,50 @@ export default function App() {
       {nexusOpen && (
         <SynapseNexusModal
           completedModules={save.completedModules}
+          coreCompletedModules={save.coreCompletedModules ?? []}
           completedSyntheses={save.completedSyntheses}
           educatorUnlockAll={save.educatorUnlockAll}
+          suspended={subModalOpen}
           onLaunchModule={(id) => {
-            setNexusOpen(false);
+            setActiveAssessmentTier('Extended');
             setActiveModuleId(id);
           }}
           onLaunchSynthesis={(id) => {
-            setNexusOpen(false);
             setActiveSynthesisId(id);
           }}
           onClose={() => setNexusOpen(false)}
+        />
+      )}
+
+      {/* IGCSE Module Catalogue (Codex) */}
+      {codexOpen && (
+        <SyllabusCodexModal
+          completedModules={save.completedModules}
+          coreCompletedModules={save.coreCompletedModules ?? []}
+          suspended={subModalOpen}
+          onLaunchModule={(id, tier) => {
+            if (!save.hasStarted) startGame();
+            setActiveAssessmentTier(tier);
+            setActiveModuleId(id);
+          }}
+          onClose={() => setCodexOpen(false)}
+        />
+      )}
+
+      {/* 3D Virtual Lab Workbench */}
+      {activeModule && (
+        <LabWorkbenchModal
+          module={activeModule}
+          initialAssessmentTier={activeAssessmentTier}
+          completedModules={save.completedModules}
+          coreCompletedModules={save.coreCompletedModules ?? []}
+          onCompleteModule={completeModule}
+          onCompleteCoreModule={completeCoreModule}
+          onJumpToModule={(id) => {
+            audioEngine.playClick();
+            setActiveModuleId(id);
+          }}
+          onClose={() => setActiveModuleId(null)}
         />
       )}
 
@@ -228,19 +253,6 @@ export default function App() {
           isCompleted={save.completedSyntheses.includes(activeSynthesis.id)}
           onComplete={completeSynthesis}
           onClose={() => setActiveSynthesisId(null)}
-        />
-      )}
-
-      {/* Complete IGCSE Syllabus Matrix Codex */}
-      {codexOpen && (
-        <SyllabusCodexModal
-          completedModules={save.completedModules}
-          onLaunchModule={(id) => {
-            if (!save.hasStarted) startGame();
-            setCodexOpen(false);
-            setActiveModuleId(id);
-          }}
-          onClose={() => setCodexOpen(false)}
         />
       )}
     </div>

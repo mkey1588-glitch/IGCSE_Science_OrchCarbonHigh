@@ -1,37 +1,28 @@
-import { useCallback, useEffect, useState } from 'react';
-import { DistrictId, GameSaveState, TimeOfDay } from '../types/science';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { DistrictId, GameSaveState, RewardResult, TimeOfDay } from '../types/science';
 import { audioEngine } from '../audio/audioEngine';
-
-const STORAGE_KEY = 'synapse_veridia_save_v1';
-
-const DEFAULT_SAVE: GameSaveState = {
-  completedModules: [],
-  completedSyntheses: [],
-  discoveredLandmarks: [],
-  activeDistrict: 'kitchen',
-  timeOfDay: 'day',
-  educatorUnlockAll: false,
-  muted: false,
-  xp: 0,
-  hasStarted: false,
-};
+import {
+  DEFAULT_SAVE,
+  SaveTransactionResult,
+  STORAGE_KEY,
+  SYNC_CHANNEL_NAME,
+  readSaveFromStorage,
+  transactSave,
+  txCompleteCoreModule,
+  txCompleteModule,
+  txCompleteSynthesis,
+  txCycleTimeOfDay,
+  txDiscoverLandmark,
+  txResetProgress,
+  txSetActiveDistrict,
+  txStartGame,
+  txToggleEducatorUnlock,
+  txToggleMuted,
+} from './savePersistence';
 
 function loadInitialSave(): GameSaveState {
-  if (typeof window === 'undefined') return DEFAULT_SAVE;
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_SAVE;
-    const parsed = JSON.parse(raw) as Partial<GameSaveState>;
-    return {
-      ...DEFAULT_SAVE,
-      ...parsed,
-      completedModules: Array.isArray(parsed.completedModules) ? parsed.completedModules : [],
-      completedSyntheses: Array.isArray(parsed.completedSyntheses) ? parsed.completedSyntheses : [],
-      discoveredLandmarks: Array.isArray(parsed.discoveredLandmarks) ? parsed.discoveredLandmarks : [],
-    };
-  } catch {
-    return DEFAULT_SAVE;
-  }
+  if (typeof window === 'undefined') return { ...DEFAULT_SAVE, rewardLedger: {} };
+  return readSaveFromStorage(window.localStorage);
 }
 
 export function getScientistRank(xp: number): string {
@@ -45,84 +36,140 @@ export function getScientistRank(xp: number): string {
 
 export function useGameStore() {
   const [save, setSave] = useState<GameSaveState>(loadInitialSave);
+  const saveRef = useRef<GameSaveState>(save);
+  saveRef.current = save;
 
+  // Keep Web Audio mute flag synchronized with current state without writing localStorage
   useEffect(() => {
     audioEngine.setMuted(save.muted);
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(save));
-    } catch {
-      // Ignore storage quota errors
+  }, [save.muted]);
+
+  // Listen for cross-tab localStorage changes and tab focus so tabs stay synchronized
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const syncFromDisk = () => {
+      const disk = readSaveFromStorage(window.localStorage);
+      saveRef.current = disk;
+      setSave(disk);
+    };
+
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === STORAGE_KEY || e.key === null) {
+        syncFromDisk();
+      }
+    };
+
+    window.addEventListener('storage', onStorage);
+    window.addEventListener('focus', syncFromDisk);
+
+    let channel: BroadcastChannel | null = null;
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        channel = new BroadcastChannel(SYNC_CHANNEL_NAME);
+        channel.onmessage = () => syncFromDisk();
+      } catch {
+        channel = null;
+      }
     }
-  }, [save]);
+
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener('focus', syncFromDisk);
+      channel?.close();
+    };
+  }, []);
+
+  const broadcastUpdate = useCallback(() => {
+    if (typeof BroadcastChannel === 'undefined') return;
+    try {
+      const ch = new BroadcastChannel(SYNC_CHANNEL_NAME);
+      ch.postMessage({ ts: Date.now() });
+      ch.close();
+    } catch {
+      // Ignore BroadcastChannel errors
+    }
+  }, []);
+
+  const runTransaction = useCallback(
+    (mutator: (base: GameSaveState) => SaveTransactionResult): RewardResult => {
+      if (typeof window === 'undefined') {
+        const res = mutator(saveRef.current);
+        saveRef.current = res.save;
+        setSave(res.save);
+        return { awardedXp: res.awardedXp, alreadyCompleted: res.alreadyCompleted };
+      }
+      const res = transactSave(window.localStorage, saveRef.current, mutator);
+      saveRef.current = res.save;
+      setSave(res.save);
+      broadcastUpdate();
+      return { awardedXp: res.awardedXp, alreadyCompleted: res.alreadyCompleted };
+    },
+    [broadcastUpdate]
+  );
 
   const startGame = useCallback(() => {
     audioEngine.startAmbient();
     audioEngine.playTargetLocked();
-    setSave((prev) => ({ ...prev, hasStarted: true }));
-  }, []);
+    runTransaction(txStartGame);
+  }, [runTransaction]);
 
-  const completeModule = useCallback((moduleId: string, bonusMultiplier = 1) => {
-    setSave((prev) => {
-      if (prev.completedModules.includes(moduleId)) return prev;
-      const gained = Math.round(120 * bonusMultiplier);
-      return {
-        ...prev,
-        completedModules: [...prev.completedModules, moduleId],
-        xp: prev.xp + gained,
-      };
-    });
-  }, []);
+  const completeModule = useCallback(
+    (moduleId: string, bonusMultiplier = 1): RewardResult => {
+      return runTransaction((base) => txCompleteModule(base, moduleId, bonusMultiplier));
+    },
+    [runTransaction]
+  );
 
-  const completeSynthesis = useCallback((synthesisId: string) => {
-    setSave((prev) => {
-      if (prev.completedSyntheses.includes(synthesisId)) return prev;
-      return {
-        ...prev,
-        completedSyntheses: [...prev.completedSyntheses, synthesisId],
-        xp: prev.xp + 300,
-      };
-    });
-  }, []);
+  const completeCoreModule = useCallback(
+    (moduleId: string, bonusMultiplier = 1): RewardResult => {
+      return runTransaction((base) => txCompleteCoreModule(base, moduleId, bonusMultiplier));
+    },
+    [runTransaction]
+  );
 
-  const discoverLandmark = useCallback((landmarkId: string) => {
-    setSave((prev) => {
-      if (prev.discoveredLandmarks.includes(landmarkId)) return prev;
-      return {
-        ...prev,
-        discoveredLandmarks: [...prev.discoveredLandmarks, landmarkId],
-        xp: prev.xp + 40,
-      };
-    });
-  }, []);
+  const completeSynthesis = useCallback(
+    (synthesisId: string): RewardResult => {
+      return runTransaction((base) => txCompleteSynthesis(base, synthesisId));
+    },
+    [runTransaction]
+  );
 
-  const setActiveDistrict = useCallback((districtId: DistrictId) => {
-    setSave((prev) => (prev.activeDistrict === districtId ? prev : { ...prev, activeDistrict: districtId }));
-  }, []);
+  const discoverLandmark = useCallback(
+    (landmarkId: string): RewardResult => {
+      return runTransaction((base) => txDiscoverLandmark(base, landmarkId));
+    },
+    [runTransaction]
+  );
+
+  const setActiveDistrict = useCallback(
+    (districtId: DistrictId) => {
+      runTransaction((base) => txSetActiveDistrict(base, districtId));
+    },
+    [runTransaction]
+  );
 
   const cycleTimeOfDay = useCallback(() => {
-    const order: TimeOfDay[] = ['day', 'sunset', 'night'];
-    setSave((prev) => {
-      const next = order[(order.indexOf(prev.timeOfDay) + 1) % order.length];
-      return { ...prev, timeOfDay: next };
-    });
-  }, []);
+    runTransaction(txCycleTimeOfDay);
+  }, [runTransaction]);
 
   const toggleMuted = useCallback(() => {
-    setSave((prev) => ({ ...prev, muted: !prev.muted }));
-  }, []);
+    runTransaction(txToggleMuted);
+  }, [runTransaction]);
 
   const toggleEducatorUnlock = useCallback(() => {
-    setSave((prev) => ({ ...prev, educatorUnlockAll: !prev.educatorUnlockAll }));
-  }, []);
+    runTransaction(txToggleEducatorUnlock);
+  }, [runTransaction]);
 
   const resetProgress = useCallback(() => {
-    setSave({ ...DEFAULT_SAVE, hasStarted: true });
-  }, []);
+    runTransaction((base) => txResetProgress(base.resetEpoch ?? 0));
+  }, [runTransaction]);
 
   return {
     save,
     startGame,
     completeModule,
+    completeCoreModule,
     completeSynthesis,
     discoverLandmark,
     setActiveDistrict,
@@ -132,3 +179,4 @@ export function useGameStore() {
     resetProgress,
   };
 }
+export type { TimeOfDay };

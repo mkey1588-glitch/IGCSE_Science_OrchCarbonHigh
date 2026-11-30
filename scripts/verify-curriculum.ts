@@ -12,7 +12,20 @@ import {
 import {
   evaluateModuleSimulation,
   evaluateSynthesisSimulation,
+  calculateC07TitrationPh,
+  computeB06Photosynthesis,
 } from '../src/simulation/scienceMath';
+import {
+  DEFAULT_SAVE,
+  normalizeSave,
+  transactSave,
+  txCompleteCoreModule,
+  txCompleteModule,
+  txCompleteSynthesis,
+  txDiscoverLandmark,
+  txResetProgress,
+  txToggleMuted,
+} from '../src/state/savePersistence';
 import { createLabSceneController } from '../src/simulation/renderers/labSceneFactory';
 import { buildVeridiaWorld } from '../src/world/worldBuilder';
 import { LabControl } from '../src/types/science';
@@ -218,8 +231,134 @@ function verify() {
     fail(`Overworld mesh count too low: ${worldStats.meshes} (need >= 250)`);
   }
 
+  // =========================================================================
+  // Round 1 Regression Checks (Findings 1-4 + P04 guard)
+  // =========================================================================
+  // Finding 1: Cross-tab save persistence, v1 migration, and replay idempotency
+  {
+    const store = new Map<string, string>();
+    const mockStorage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        store.set(k, v);
+      },
+    };
+    const v1Seed = {
+      completedModules: ['B06'],
+      completedSyntheses: [],
+      discoveredLandmarks: [],
+      activeDistrict: 'kitchen',
+      timeOfDay: 'day',
+      educatorUnlockAll: false,
+      muted: false,
+      xp: 120,
+      hasStarted: true,
+    };
+    mockStorage.setItem('synapse_veridia_save_v1', JSON.stringify(v1Seed));
+    const tabAMem = normalizeSave(JSON.parse(mockStorage.getItem('synapse_veridia_save_v1')!));
+    const tabBMem = normalizeSave(JSON.parse(mockStorage.getItem('synapse_veridia_save_v1')!));
+    // Tab A scans landmark -> 160 XP
+    const rA1 = transactSave(mockStorage, tabAMem, (b) => txDiscoverLandmark(b, 'lm-kitchen'));
+    if (rA1.save.xp !== 160 || rA1.awardedXp !== 40 || rA1.alreadyCompleted) {
+      fail(`Finding 1: expected 160 XP after landmark discovery, got ${rA1.save.xp}`);
+    }
+    // Stale Tab B toggles muted -> must preserve Tab A's 160 XP and landmark
+    const rB1 = transactSave(mockStorage, tabBMem, txToggleMuted);
+    if (rB1.save.xp !== 160 || !rB1.save.muted || !rB1.save.discoveredLandmarks.includes('lm-kitchen')) {
+      fail(`Finding 1: stale preference write clobbered progress: ${JSON.stringify(rB1.save)}`);
+    }
+    // Replaying same completion awards 0 XP
+    const replayMod = transactSave(mockStorage, rA1.save, (b) => txCompleteModule(b, 'B06', 1));
+    if (replayMod.awardedXp !== 0 || !replayMod.alreadyCompleted || replayMod.save.xp !== 160) {
+      fail(`Finding 1: module replay must award 0 XP, got ${replayMod.awardedXp}`);
+    }
+    const replaySyn = transactSave(mockStorage, replayMod.save, (b) => txCompleteSynthesis(b, 'SYN-K1'));
+    const replaySyn2 = transactSave(mockStorage, replayMod.save, (b) => txCompleteSynthesis(b, 'SYN-K1'));
+    if (replaySyn.awardedXp !== 300 || replaySyn2.awardedXp !== 0 || replaySyn2.save.xp !== 460) {
+      fail(`Finding 1: concurrent crisis award mismatch (${replaySyn.awardedXp}, ${replaySyn2.awardedXp})`);
+    }
+    // Core-only completion grants zero Supplement credit
+    const coreRes = transactSave(mockStorage, replaySyn2.save, (b) => txCompleteCoreModule(b, 'C07', 1));
+    if (coreRes.save.completedModules.includes('C07') || !coreRes.save.coreCompletedModules.includes('C07')) {
+      fail('Finding 1/4: Core-only completion must not grant full/Supplement module completion');
+    }
+    // Explicit reset clears progress intentionally
+    const resetRes = transactSave(mockStorage, coreRes.save, (b) => txResetProgress(b.resetEpoch ?? 0));
+    if (resetRes.save.xp !== 0 || resetRes.save.completedModules.length !== 0) {
+      fail('Finding 1: explicit resetProgress did not reset cleanly');
+    }
+    if (DEFAULT_SAVE.xp !== 0) fail('DEFAULT_SAVE baseline check failed');
+  }
+
+  // Finding 2: C07 ideal titration stoichiometry, equivalence vs phenolphthalein endpoint
+  {
+    const ph245 = calculateC07TitrationPh(24.5, 0.10);
+    const ph250 = calculateC07TitrationPh(25.0, 0.10);
+    const ph255 = calculateC07TitrationPh(25.5, 0.10);
+    if (Math.abs(ph245 - 3.0) > 0.02 || ph250 !== 7.0 || Math.abs(ph255 - 11.0) > 0.02) {
+      fail(`Finding 2: C07 reference pHs wrong: ${ph245}, ${ph250}, ${ph255}`);
+    }
+    const simEq = evaluateModuleSimulation('C07', { naohVol: 25.0, fineDropCm3: 0.0, acidStrength: 0.10 });
+    if (simEq.goalMet || !simEq.metrics[2].value.toLowerCase().includes('colourless')) {
+      fail(`Finding 2: C07 at pH 7.00 must be colourless and not endpoint-met: ${JSON.stringify(simEq.metrics)}`);
+    }
+    for (const acidM of [0.08, 0.10, 0.12, 0.14]) {
+      const eqVol = (25 * acidM) / 0.10;
+      const endpointSim = evaluateModuleSimulation('C07', { naohVol: eqVol, fineDropCm3: 0.02, acidStrength: acidM });
+      if (!endpointSim.goalMet || endpointSim.graph.markerY !== Number(endpointSim.metrics[0].value)) {
+        fail(`Finding 2: C07 failed reachability or graph sync at acidStrength=${acidM}`);
+      }
+      const matchingCurvePt = endpointSim.graph.points.find((p) => p.x === endpointSim.graph.markerX);
+      if (!matchingCurvePt || matchingCurvePt.y !== endpointSim.graph.markerY) {
+        fail(`Finding 2: C07 graph point mismatch at acidStrength=${acidM}`);
+      }
+    }
+  }
+
+  // Finding 3: B06 single-formula agreement, limiting-factor separation & saturation
+  {
+    const b12 = evaluateModuleSimulation('B06', { lampDistCm: 10, co2Pct: 0.12, tempC: 28 });
+    const b16 = evaluateModuleSimulation('B06', { lampDistCm: 10, co2Pct: 0.16, tempC: 28 });
+    const pt12 = b12.graph.points.find((p) => p.x === 10);
+    const pt16 = b16.graph.points.find((p) => p.x === 10);
+    if (b12.metrics[1].value.includes('All Balanced') || b16.metrics[1].value.includes('All Balanced')) {
+      fail('Finding 3: B06 still conflates goalMet with All Balanced');
+    }
+    if (!pt12 || pt12.y !== b12.graph.markerY || !pt16 || pt16.y !== b16.graph.markerY) {
+      fail(`Finding 3: B06 curve/marker discrepancy: 0.12=${pt12?.y}/${b12.graph.markerY}, 0.16=${pt16?.y}/${b16.graph.markerY}`);
+    }
+    if (b16.graph.markerY !== 60 || !b16.metrics[1].value.includes('Saturated')) {
+      fail(`Finding 3: B06 at 0.16% must report 60.0 saturation: ${JSON.stringify(b16.metrics)}`);
+    }
+    const rLow = computeB06Photosynthesis(45, 0.16, 28);
+    if (!rLow.limitingFactor.includes('Light')) {
+      fail(`Finding 3: Expected Light limiting at 45 cm, got ${rLow.limitingFactor}`);
+    }
+  }
+
+  // Finding 4: B06 Core vs Supplement split (balanced equation must NOT be Core)
+  {
+    const b06 = ALL_MODULES.find((m) => m.id === 'B06')!;
+    const badCoreObj = b06.objectives.find((o) => o.tier === 'Core' && o.text.includes('6CO₂'));
+    if (badCoreObj) fail('Finding 4: B06 still tags balanced symbol equation under Core');
+    const b06CoreQs = b06.quiz.filter((q) => q.tier === 'Core');
+    const b06ExtQs = b06.quiz.filter((q) => q.tier === 'Extended');
+    if (b06CoreQs.length < 2 || b06ExtQs.length < 1) {
+      fail('Finding 4: B06 needs both Core-only and Supplement questions');
+    }
+  }
+
+  // P04 regression guard
+  {
+    const p45 = evaluateModuleSimulation('P04', { volumeL: 4.5, tempC: 20 });
+    const p225 = evaluateModuleSimulation('P04', { volumeL: 2.25, tempC: 20 });
+    if (p45.metrics[0].value !== '100 kPa' || p225.metrics[0].value !== '200 kPa') {
+      fail(`P04 regression failed: 4.50L=${p45.metrics[0].value}, 2.25L=${p225.metrics[0].value}`);
+    }
+  }
+
   console.log(
-    `PASS: Verified 45 IGCSE modules (135+ quiz Qs, ${REQUIRED_SYLLABUS_TERMS.length} syllabus checkpoints), ${SYNAPSE_LINKS.length} Synapse links, 12 Synthesis crises. 3D detail min=${minLabMeshes} meshes / ${minLabVerts} verts per lab; Overworld=${worldStats.meshes} meshes / ${worldStats.vertices} verts.`
+    `PASS: Verified 45 IGCSE modules (135+ quiz Qs, ${REQUIRED_SYLLABUS_TERMS.length} syllabus checkpoints), ${SYNAPSE_LINKS.length} Synapse links, 12 Synthesis crises, Round 1 regressions (Findings 1-4 + P04). 3D detail min=${minLabMeshes} meshes / ${minLabVerts} verts per lab; Overworld=${worldStats.meshes} meshes / ${worldStats.vertices} verts.`
   );
 }
 
