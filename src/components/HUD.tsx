@@ -308,7 +308,7 @@ export const HUD: React.FC<HUDProps> = ({
                   }`}
                 >
                   {!lastScanReward.persisted
-                    ? `+${lastScanReward.awardedXp} XP (Not Saved!)`
+                    ? 'Save Failed (Pending Retry)'
                     : lastScanReward.alreadyCompleted
                     ? 'Logged (+0 XP)'
                     : `+${lastScanReward.awardedXp} XP`}

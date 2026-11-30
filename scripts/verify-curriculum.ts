@@ -19,6 +19,7 @@ import {
   DEFAULT_SAVE,
   LEGACY_STORAGE_KEY_V1,
   STORAGE_KEY_V2,
+  commitSaveTransaction,
   normalizeSave,
   readSaveFromStorage,
   transactSave,
@@ -111,7 +112,7 @@ const REQUIRED_SYLLABUS_TERMS: string[] = [
   'orbital speed', 'supernova', 'redshift', 'hubble',
 ];
 
-function verify() {
+async function verify() {
   if (BIOLOGY_MODULES.length !== 21) fail(`Expected 21 Biology modules, got ${BIOLOGY_MODULES.length}`);
   if (CHEMISTRY_MODULES.length !== 12) fail(`Expected 12 Chemistry modules, got ${CHEMISTRY_MODULES.length}`);
   if (PHYSICS_MODULES.length !== 12) fail(`Expected 12 Physics modules, got ${PHYSICS_MODULES.length}`);
@@ -405,9 +406,106 @@ function verify() {
     }
   }
 
+  // Finding 1.2 (PR #1): Forced commit-boundary interleaving for distinct & duplicate rewards + Retry Save
+  {
+    for (const order of ['A_then_B', 'B_then_A'] as const) {
+      const shared: Record<string, string> = {
+        [STORAGE_KEY_V2]: JSON.stringify({ ...DEFAULT_SAVE, hasStarted: true, rewardLedger: {} }),
+      };
+      const sharedStorage = {
+        getItem: (k: string) => (k in shared ? shared[k] : null),
+        setItem: (k: string, v: string) => {
+          shared[k] = v;
+        },
+      };
+      let bothReadResolve!: () => void;
+      const bothRead = new Promise<void>((r) => {
+        bothReadResolve = r;
+      });
+      let entered = 0;
+      const barrier = async () => {
+        entered += 1;
+        if (entered === 2) bothReadResolve();
+        await bothRead;
+      };
+      let releaseSecond!: () => void;
+      const waitForFirstCommit = new Promise<void>((r) => {
+        releaseSecond = r;
+      });
+
+      const runA = async () => {
+        const res = await commitSaveTransaction({
+          storage: sharedStorage,
+          mutators: [(b) => txDiscoverLandmark(b, 'lm-espresso')],
+          beforeCommit: async () => {
+            await barrier();
+            if (order === 'B_then_A') await waitForFirstCommit;
+          },
+        });
+        if (order === 'A_then_B') releaseSecond();
+        return res;
+      };
+      const runB = async () => {
+        const res = await commitSaveTransaction({
+          storage: sharedStorage,
+          mutators: [(b) => txDiscoverLandmark(b, 'lm-greenhouse')],
+          beforeCommit: async () => {
+            await barrier();
+            if (order === 'A_then_B') await waitForFirstCommit;
+          },
+        });
+        if (order === 'B_then_A') releaseSecond();
+        return res;
+      };
+
+      const [resA, resB] = await Promise.all([runA(), runB()]);
+      const fresh = readSaveFromStorage(sharedStorage).save;
+      if (
+        resA.awardedXp !== 40 ||
+        resB.awardedXp !== 40 ||
+        !resA.persisted ||
+        !resB.persisted ||
+        fresh.xp !== 80 ||
+        !fresh.discoveredLandmarks.includes('lm-espresso') ||
+        !fresh.discoveredLandmarks.includes('lm-greenhouse')
+      ) {
+        fail(`PR1 interleaving ${order} failed: fresh=${JSON.stringify(fresh)}`);
+      }
+    }
+
+    // Same-reward overlap from same empty snapshot -> one +40 XP, one +0 XP
+    const dupShared: Record<string, string> = {
+      [STORAGE_KEY_V2]: JSON.stringify({ ...DEFAULT_SAVE, hasStarted: true, rewardLedger: {} }),
+    };
+    const dupStorage = {
+      getItem: (k: string) => (k in dupShared ? dupShared[k] : null),
+      setItem: (k: string, v: string) => {
+        dupShared[k] = v;
+      },
+    };
+    let dupEntered = 0;
+    let dupGo!: () => void;
+    const dupBarrier = new Promise<void>((r) => {
+      dupGo = r;
+    });
+    const hook = async () => {
+      dupEntered += 1;
+      if (dupEntered === 2) dupGo();
+      await dupBarrier;
+    };
+    const [d1, d2] = await Promise.all([
+      commitSaveTransaction({ storage: dupStorage, mutators: [(b) => txDiscoverLandmark(b, 'lm-espresso')], beforeCommit: hook }),
+      commitSaveTransaction({ storage: dupStorage, mutators: [(b) => txDiscoverLandmark(b, 'lm-espresso')], beforeCommit: hook }),
+    ]);
+    const freshDup = readSaveFromStorage(dupStorage).save;
+    if (d1.awardedXp + d2.awardedXp !== 40 || freshDup.xp !== 40 || freshDup.discoveredLandmarks.length !== 1) {
+      fail(`PR1 duplicate interleaving failed: d1=${d1.awardedXp}, d2=${d2.awardedXp}, fresh=${JSON.stringify(freshDup)}`);
+    }
+  }
+
   console.log(
-    `PASS: Verified 45 IGCSE modules (135+ quiz Qs, ${REQUIRED_SYLLABUS_TERMS.length} syllabus checkpoints), ${SYNAPSE_LINKS.length} Synapse links, 12 Synthesis crises, Round 1 regressions (Findings 1-4 + P04). 3D detail min=${minLabMeshes} meshes / ${minLabVerts} verts per lab; Overworld=${worldStats.meshes} meshes / ${worldStats.vertices} verts.`
+    `PASS: Verified 45 IGCSE modules (135+ quiz Qs, ${REQUIRED_SYLLABUS_TERMS.length} syllabus checkpoints), ${SYNAPSE_LINKS.length} Synapse links, 12 Synthesis crises, Round 1 regressions (Findings 1-4 + commit concurrency + P04). 3D detail min=${minLabMeshes} meshes / ${minLabVerts} verts per lab; Overworld=${worldStats.meshes} meshes / ${worldStats.vertices} verts.`
   );
 }
 
-verify();
+void verify();

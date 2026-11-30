@@ -228,6 +228,202 @@ async function runTests() {
     }
 
     // =========================================================================
+    // TEST 1A.2: PR #1 Forced Cross-Tab Interleaving at Commit Boundary & Retry Save
+    // =========================================================================
+    const installCommitBarrier = async (tabA, tabB, firstToCommit = 'A') => {
+      for (const [label, tab] of [['A', tabA], ['B', tabB]]) {
+        await tab.evaluate((lbl) => {
+          window[`__release_${lbl}`] = null;
+          window.__SYNAPSE_COMMIT_HOOK__ = () =>
+            new Promise((resolve) => {
+              window[`__release_${lbl}`] = resolve;
+              window[`__entered_${lbl}`] = true;
+            });
+        }, label);
+      }
+      return {
+        waitBothEnteredAndReleaseInOrder: async () => {
+          await tabA.waitForFunction(() => window.__entered_A === true, null, { timeout: 5000 });
+          await tabB.waitForFunction(() => window.__entered_B === true, null, { timeout: 5000 });
+          if (firstToCommit === 'A') {
+            await tabA.evaluate(() => window.__release_A());
+            await tabA.waitForTimeout(80);
+            await tabB.evaluate(() => window.__release_B());
+          } else {
+            await tabB.evaluate(() => window.__release_B());
+            await tabB.waitForTimeout(80);
+            await tabA.evaluate(() => window.__release_A());
+          }
+        },
+      };
+    };
+
+    const interleavingOrders = {};
+    for (const order of ['A_then_B', 'B_then_A']) {
+      const ctxRace = await browser.newContext();
+      const rA = await ctxRace.newPage();
+      const rB = await ctxRace.newPage();
+      attachErrorListeners(rA, `race-${order}-A`);
+      attachErrorListeners(rB, `race-${order}-B`);
+      await rA.goto(BASE_URL, { waitUntil: 'domcontentloaded' });
+      await rA.evaluate((k) => {
+        localStorage.clear();
+        localStorage.setItem(
+          k,
+          JSON.stringify({
+            completedModules: [],
+            coreCompletedModules: [],
+            completedSyntheses: [],
+            discoveredLandmarks: [],
+            activeDistrict: 'kitchen',
+            timeOfDay: 'day',
+            educatorUnlockAll: false,
+            muted: false,
+            xp: 0,
+            hasStarted: true,
+            rewardLedger: {},
+            resetEpoch: 0,
+          })
+        );
+      }, STORAGE_V2);
+      await rA.reload({ waitUntil: 'domcontentloaded' });
+      await rB.goto(BASE_URL, { waitUntil: 'domcontentloaded' });
+      await rB.getByRole('button', { name: /Fast travel to.*Conservatory/i }).click();
+
+      const barrier = await installCommitBarrier(rA, rB, order === 'A_then_B' ? 'A' : 'B');
+      const scanA = rA.getByRole('button', { name: /Scan nearby/i }).click();
+      const scanB = rB.getByRole('button', { name: /Scan nearby/i }).click();
+      await Promise.all([scanA, scanB]);
+      await barrier.waitBothEnteredAndReleaseInOrder();
+
+      await rA.getByText('+40 XP', { exact: true }).waitFor({ timeout: 5000 });
+      await rB.getByText('+40 XP', { exact: true }).waitFor({ timeout: 5000 });
+      await rA.reload({ waitUntil: 'domcontentloaded' });
+      await rB.reload({ waitUntil: 'domcontentloaded' });
+      await rA.getByText('80 XP').waitFor({ timeout: 5000 });
+      await rB.getByText('80 XP').waitFor({ timeout: 5000 });
+      const diskRace = await rA.evaluate((k) => JSON.parse(localStorage.getItem(k)), STORAGE_V2);
+      assert.equal(diskRace.xp, 80);
+      assert.ok(
+        diskRace.discoveredLandmarks.includes('lm-espresso') &&
+          diskRace.discoveredLandmarks.includes('lm-greenhouse'),
+        `Missing landmarks in ${order}: ${JSON.stringify(diskRace.discoveredLandmarks)}`
+      );
+      interleavingOrders[order] = {
+        xp: diskRace.xp,
+        landmarks: diskRace.discoveredLandmarks,
+      };
+      await ctxRace.close();
+    }
+
+    // Forced overlapping attempts at the SAME landmark ('lm-espresso')
+    {
+      const ctxDup = await browser.newContext();
+      const dA = await ctxDup.newPage();
+      const dB = await ctxDup.newPage();
+      attachErrorListeners(dA, 'dup-A');
+      attachErrorListeners(dB, 'dup-B');
+      await dA.goto(BASE_URL, { waitUntil: 'domcontentloaded' });
+      await dA.evaluate((k) => {
+        localStorage.clear();
+        localStorage.setItem(
+          k,
+          JSON.stringify({
+            completedModules: [],
+            coreCompletedModules: [],
+            completedSyntheses: [],
+            discoveredLandmarks: [],
+            activeDistrict: 'kitchen',
+            timeOfDay: 'day',
+            educatorUnlockAll: false,
+            muted: false,
+            xp: 0,
+            hasStarted: true,
+            rewardLedger: {},
+            resetEpoch: 0,
+          })
+        );
+      }, STORAGE_V2);
+      await dA.reload({ waitUntil: 'domcontentloaded' });
+      await dB.goto(BASE_URL, { waitUntil: 'domcontentloaded' });
+
+      const barrier = await installCommitBarrier(dA, dB, 'A');
+      await Promise.all([
+        dA.getByRole('button', { name: /Scan nearby/i }).click(),
+        dB.getByRole('button', { name: /Scan nearby/i }).click(),
+      ]);
+      await barrier.waitBothEnteredAndReleaseInOrder();
+
+      await dA.getByText('+40 XP', { exact: true }).waitFor({ timeout: 5000 });
+      await dB.getByText('Logged (+0 XP)', { exact: true }).waitFor({ timeout: 5000 });
+      await dA.reload({ waitUntil: 'domcontentloaded' });
+      await dB.reload({ waitUntil: 'domcontentloaded' });
+      await dA.getByText('40 XP').waitFor({ timeout: 5000 });
+      await dB.getByText('40 XP').waitFor({ timeout: 5000 });
+      const diskDup = await dA.evaluate((k) => JSON.parse(localStorage.getItem(k)), STORAGE_V2);
+      assert.equal(diskDup.xp, 40);
+      assert.deepEqual(diskDup.discoveredLandmarks, ['lm-espresso']);
+      await ctxDup.close();
+    }
+
+    // Failed write + concurrent commit from other tab + Retry Save preserves BOTH
+    {
+      const ctxRetry = await browser.newContext();
+      const sA = await ctxRetry.newPage();
+      const sB = await ctxRetry.newPage();
+      attachErrorListeners(sA, 'retry-A');
+      attachErrorListeners(sB, 'retry-B');
+      await sA.goto(BASE_URL, { waitUntil: 'domcontentloaded' });
+      await sA.evaluate(() => localStorage.clear());
+      await sA.reload({ waitUntil: 'domcontentloaded' });
+      await sA.locator('#title-start-game').click();
+      await sA.getByRole('button', { name: /Fast travel to.*Conservatory/i }).click();
+      await sB.goto(BASE_URL, { waitUntil: 'domcontentloaded' });
+      await sB.getByText('0 XP').waitFor({ timeout: 5000 });
+
+      await sB.evaluate(() => {
+        window.__origSetItem = Storage.prototype.setItem;
+        Storage.prototype.setItem = function () {
+          throw new Error('QuotaExceededError: simulated full quota');
+        };
+      });
+      await sB.getByRole('button', { name: /Scan nearby/i }).click();
+      await sB.getByText('Save Failed (Pending Retry)').waitFor({ timeout: 5000 });
+      const firstAlert = await sB.getByRole('alert').innerText();
+      assert.ok(firstAlert.includes('could not be durably saved') && firstAlert.includes('QuotaExceededError'));
+      await sB.getByRole('button', { name: 'Retry Save' }).click();
+      await sB.getByText(/Retry save failed/i).waitFor({ timeout: 5000 });
+
+      // Other tab commits Conservatory landmark (+40 XP) BEFORE retry recovers!
+      await sA.getByRole('button', { name: /Scan nearby/i }).click();
+      await sA.getByText('+40 XP', { exact: true }).waitFor({ timeout: 5000 });
+
+      // Recover storage and click Retry Save -> must preserve BOTH lm-greenhouse & lm-espresso (80 XP)
+      await sB.evaluate(() => {
+        Storage.prototype.setItem = window.__origSetItem;
+      });
+      await sB.getByRole('button', { name: 'Retry Save' }).click();
+      await sB.getByText('80 XP').waitFor({ timeout: 5000 });
+      await sA.reload({ waitUntil: 'domcontentloaded' });
+      await sB.reload({ waitUntil: 'domcontentloaded' });
+      await sA.getByText('80 XP').waitFor({ timeout: 5000 });
+      await sB.getByText('80 XP').waitFor({ timeout: 5000 });
+      const recoveredDisk = await sA.evaluate((k) => JSON.parse(localStorage.getItem(k)), STORAGE_V2);
+      assert.equal(recoveredDisk.xp, 80);
+      assert.ok(
+        recoveredDisk.discoveredLandmarks.includes('lm-greenhouse') &&
+          recoveredDisk.discoveredLandmarks.includes('lm-espresso')
+      );
+      await ctxRetry.close();
+    }
+
+    results.pr1_forcedInterleavingAndRetry = {
+      ...interleavingOrders,
+      duplicateRewardSingleAward: true,
+      retrySavePreservedConcurrentTabProgress: true,
+    };
+
+    // =========================================================================
     // TEST 1B: Overlapping current tabs, same-state distinct rewards, race, storage failure, tab-local Harbor
     // =========================================================================
     const ctx1 = await browser.newContext();
@@ -285,8 +481,10 @@ async function runTests() {
     // Before Tab A travels away from Kitchen, verify Tab A's scanner still scans Kitchen landmark (`+0 XP` Logged)
     await tabA.getByRole('button', { name: /Scan nearby/i }).click();
     await tabA.getByText('Harbor Espresso Machine').waitFor({ timeout: 3000 });
+    await tabA.getByText('Logged (+0 XP)').waitFor({ timeout: 3000 });
     await tabA.getByRole('button', { name: /Fast travel to.*Foundry/i }).click();
     await tabA.getByRole('button', { name: /Scan nearby/i }).click();
+    await tabA.getByText('240 XP').waitFor({ timeout: 5000 });
 
     await tabA.reload({ waitUntil: 'domcontentloaded' });
     await tabB.reload({ waitUntil: 'domcontentloaded' });
@@ -569,6 +767,7 @@ async function runTests() {
     await page5.getByText(/Town Crisis Stabilised!/i).waitFor({ timeout: 3000 });
     await tabUntil(page5, '(el) => el.textContent && el.textContent.includes("Resolve Town Crisis")', null, 10);
     await page5.keyboard.press('Enter');
+    await page5.getByRole('button', { name: 'Done' }).waitFor({ timeout: 5000 });
     await tabUntil(page5, '(el) => el.textContent && el.textContent.trim() === "Done"', null, 10);
     await page5.keyboard.press('Enter');
 

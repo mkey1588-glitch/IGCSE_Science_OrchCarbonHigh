@@ -4,6 +4,15 @@ export const LEGACY_STORAGE_KEY_V1 = 'synapse_veridia_save_v1';
 export const STORAGE_KEY_V2 = 'synapse_veridia_save_v2';
 export const STORAGE_KEY = STORAGE_KEY_V2;
 export const SYNC_CHANNEL_NAME = 'synapse_veridia_save_sync_v2';
+export const SAVE_LOCK_NAME = 'synapse_veridia_save_lock_v2';
+const IDB_NAME = 'synapse_veridia_commit_db_v2';
+const IDB_STORE = 'commits';
+const IDB_KEY = 'latest';
+const PAGE_BOOT_TIME_MS = Date.now();
+
+function generateLineageId(): string {
+  return `lin_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+}
 
 export const DEFAULT_SAVE: GameSaveState = {
   completedModules: [],
@@ -18,6 +27,7 @@ export const DEFAULT_SAVE: GameSaveState = {
   hasStarted: false,
   rewardLedger: {},
   resetEpoch: 0,
+  commitSeq: 0,
 };
 
 export interface SaveTransactionResult extends RewardResult {
@@ -128,6 +138,11 @@ export function normalizeSave(raw: unknown): GameSaveState {
     hasStarted: Boolean(parsed.hasStarted),
     rewardLedger,
     resetEpoch: typeof parsed.resetEpoch === 'number' && Number.isFinite(parsed.resetEpoch) ? parsed.resetEpoch : 0,
+    commitSeq:
+      typeof parsed.commitSeq === 'number' && Number.isFinite(parsed.commitSeq) && parsed.commitSeq >= 0
+        ? Math.floor(parsed.commitSeq)
+        : 0,
+    ...(typeof parsed.lineageId === 'string' && parsed.lineageId.length > 0 ? { lineageId: parsed.lineageId } : {}),
   };
 }
 
@@ -165,6 +180,9 @@ export function mergeWithDiskSave(disk: GameSaveState, mem: GameSaveState): Game
     ...diskLedger,
   };
 
+  const commitSeq = Math.max(disk.commitSeq ?? 0, mem.commitSeq ?? 0);
+  const lineageId = disk.lineageId || mem.lineageId;
+
   return {
     completedModules,
     coreCompletedModules,
@@ -178,6 +196,8 @@ export function mergeWithDiskSave(disk: GameSaveState, mem: GameSaveState): Game
     rewardLedger: mergedLedger,
     resetEpoch: diskEpoch,
     xp: sumRewardLedger(mergedLedger),
+    commitSeq,
+    ...(lineageId ? { lineageId } : {}),
   };
 }
 
@@ -240,6 +260,172 @@ export function writeSaveToStorage(
   }
 }
 
+interface IdbCommitRecord {
+  save: GameSaveState;
+  updatedAtMs: number;
+}
+
+function openCommitDb(): Promise<IDBDatabase | null> {
+  if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+  return new Promise((resolve) => {
+    try {
+      const req = indexedDB.open(IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(IDB_STORE)) {
+          db.createObjectStore(IDB_STORE);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+      req.onblocked = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function readIdbCommittedSave(): Promise<IdbCommitRecord | null> {
+  const db = await openCommitDb();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, 'readonly');
+      const store = tx.objectStore(IDB_STORE);
+      const getReq = store.get(IDB_KEY);
+      let result: IdbCommitRecord | null = null;
+      getReq.onsuccess = () => {
+        const raw = getReq.result as Partial<IdbCommitRecord> | undefined;
+        if (raw && raw.save && typeof raw.updatedAtMs === 'number') {
+          result = { save: normalizeSave(raw.save), updatedAtMs: raw.updatedAtMs };
+        }
+      };
+      tx.oncomplete = () => {
+        db.close();
+        resolve(result);
+      };
+      tx.onerror = () => {
+        db.close();
+        resolve(null);
+      };
+      tx.onabort = () => {
+        db.close();
+        resolve(null);
+      };
+    } catch {
+      db.close();
+      resolve(null);
+    }
+  });
+}
+
+async function writeIdbCommittedSave(save: GameSaveState): Promise<void> {
+  const db = await openCommitDb();
+  if (!db) return;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      tx.objectStore(IDB_STORE).put({ save, updatedAtMs: Date.now() } satisfies IdbCommitRecord, IDB_KEY);
+      tx.oncomplete = () => {
+        db.close();
+        resolve();
+      };
+      tx.onerror = () => {
+        db.close();
+        resolve();
+      };
+      tx.onabort = () => {
+        db.close();
+        resolve();
+      };
+    } catch {
+      db.close();
+      resolve();
+    }
+  });
+}
+
+let inProcessCommitQueue: Promise<unknown> = Promise.resolve();
+
+function withCommitLock<T>(fn: () => Promise<T>): Promise<T> {
+  const runLocked = async (): Promise<T> => {
+    if (typeof navigator !== 'undefined' && navigator.locks && typeof navigator.locks.request === 'function') {
+      return (await navigator.locks.request(SAVE_LOCK_NAME, { mode: 'exclusive' }, () => fn())) as T;
+    }
+    return fn();
+  };
+  const next = inProcessCommitQueue.then(runLocked, runLocked);
+  inProcessCommitQueue = next.then(
+    () => undefined,
+    () => undefined
+  );
+  return next;
+}
+
+async function readAuthoritativeSaveInLock(
+  storage: Pick<Storage, 'getItem'> & Partial<Pick<Storage, 'setItem'>>
+): Promise<{ save: GameSaveState; persisted: boolean; storageError?: string; recoveredFromIdb?: boolean }> {
+  const idbRec = await readIdbCommittedSave();
+  let rawV2: string | null = null;
+  let rawV1: string | null = null;
+  try {
+    rawV2 = storage.getItem(STORAGE_KEY_V2);
+    rawV1 = storage.getItem(LEGACY_STORAGE_KEY_V1);
+  } catch (err) {
+    return {
+      save: idbRec ? normalizeSave(idbRec.save) : { ...DEFAULT_SAVE, rewardLedger: {} },
+      persisted: false,
+      storageError: err instanceof Error ? err.message : 'Unable to read saved progress',
+    };
+  }
+
+  if (rawV2 !== null) {
+    try {
+      const lsSave = normalizeSave(JSON.parse(rawV2));
+      if (
+        idbRec &&
+        lsSave.lineageId &&
+        idbRec.save.lineageId === lsSave.lineageId &&
+        (idbRec.save.commitSeq ?? 0) > (lsSave.commitSeq ?? 0)
+      ) {
+        const recovered = normalizeSave(idbRec.save);
+        if (storage.setItem) {
+          writeSaveToStorage(storage as Pick<Storage, 'getItem' | 'setItem'>, recovered);
+        }
+        return { save: recovered, persisted: true, recoveredFromIdb: true };
+      }
+      return {
+        save: lsSave.lineageId ? lsSave : { ...lsSave, lineageId: generateLineageId() },
+        persisted: true,
+      };
+    } catch (err) {
+      return {
+        save: { ...DEFAULT_SAVE, rewardLedger: {} },
+        persisted: false,
+        storageError: err instanceof Error ? err.message : 'Unable to parse saved progress',
+      };
+    }
+  }
+
+  if (rawV1 === null && idbRec && idbRec.updatedAtMs >= PAGE_BOOT_TIME_MS) {
+    const recovered = normalizeSave(idbRec.save);
+    if (storage.setItem) {
+      writeSaveToStorage(storage as Pick<Storage, 'getItem' | 'setItem'>, recovered);
+    }
+    return { save: recovered, persisted: true, recoveredFromIdb: true };
+  }
+
+  const migratedOrDefault = readSaveFromStorage(storage);
+  const withLineage = migratedOrDefault.save.lineageId
+    ? migratedOrDefault.save
+    : { ...migratedOrDefault.save, lineageId: generateLineageId() };
+  return {
+    save: withLineage,
+    persisted: migratedOrDefault.persisted,
+    storageError: migratedOrDefault.storageError,
+  };
+}
+
 /**
  * Performs an atomic read-merge-mutate-write against `STORAGE_KEY_V2`.
  * Always returns `persisted` and any `storageError` so UI can surface durable-save failures.
@@ -253,15 +439,102 @@ export function transactSave(
   const hasDiskData = Boolean(storage.getItem(STORAGE_KEY_V2));
   const base = hasDiskData ? mergeWithDiskSave(diskSave, memSnapshot) : normalizeSave(memSnapshot);
   const res = mutator(base);
-  const finalSave = normalizeSave(res.save);
+  const finalSave = normalizeSave({
+    ...res.save,
+    lineageId: res.save.lineageId || base.lineageId || generateLineageId(),
+    commitSeq: (base.commitSeq ?? 0) + 1,
+  });
   const writeOutcome = writeSaveToStorage(storage, finalSave);
+  if (!diskReadOk || !writeOutcome.persisted) {
+    return {
+      save: base,
+      awardedXp: 0,
+      alreadyCompleted: false,
+      persisted: false,
+      storageError: writeOutcome.storageError ?? readError,
+    };
+  }
   return {
     save: finalSave,
     awardedXp: res.awardedXp,
     alreadyCompleted: res.alreadyCompleted,
-    persisted: diskReadOk && writeOutcome.persisted,
-    storageError: writeOutcome.storageError ?? readError,
+    persisted: true,
   };
+}
+
+export async function syncAuthoritativeSave(
+  storage: Pick<Storage, 'getItem' | 'setItem'>
+): Promise<{ save: GameSaveState; persisted: boolean; storageError?: string }> {
+  return withCommitLock(() => readAuthoritativeSaveInLock(storage));
+}
+
+/**
+ * Serializes cross-tab commits under `navigator.locks` (and an in-process queue)
+ * and persists both to `localStorage` and IndexedDB before releasing the lock.
+ * Initial read happens before `beforeCommit` so tests can deterministically force
+ * two callers to read the same pre-commit snapshot before entering the lock.
+ */
+export async function commitSaveTransaction(options: {
+  storage: Pick<Storage, 'getItem' | 'setItem'>;
+  mutators: Array<(base: GameSaveState) => SaveTransactionResult>;
+  beforeCommit?: () => Promise<void> | void;
+}): Promise<SaveTransactionResult> {
+  // 1. Initial pre-commit read (before waiting on exclusive commit lock)
+  readSaveFromStorage(options.storage);
+  if (options.beforeCommit) {
+    await options.beforeCommit();
+  }
+  const testHook = (globalThis as { __SYNAPSE_COMMIT_HOOK__?: () => Promise<void> | void })
+    .__SYNAPSE_COMMIT_HOOK__;
+  if (typeof testHook === 'function') {
+    await testHook();
+  }
+
+  // 2. Exclusive commit boundary: re-read latest durable state, apply mutators, verify write
+  return withCommitLock(async () => {
+    const auth = await readAuthoritativeSaveInLock(options.storage);
+    const base = auth.save;
+    const lineageId = base.lineageId || generateLineageId();
+    let working = base;
+    let totalAwardedXp = 0;
+    let lastRes: SaveTransactionResult = {
+      save: base,
+      awardedXp: 0,
+      alreadyCompleted: false,
+      persisted: true,
+    };
+
+    for (const mut of options.mutators) {
+      lastRes = mut(working);
+      working = lastRes.save;
+      totalAwardedXp += lastRes.awardedXp;
+    }
+
+    const finalSave: GameSaveState = {
+      ...normalizeSave(working),
+      lineageId: working.lineageId || lineageId,
+      commitSeq: (base.commitSeq ?? 0) + 1,
+    };
+
+    const writeOutcome = writeSaveToStorage(options.storage, finalSave);
+    if (!writeOutcome.persisted) {
+      return {
+        save: base,
+        awardedXp: 0,
+        alreadyCompleted: false,
+        persisted: false,
+        storageError: writeOutcome.storageError ?? auth.storageError,
+      };
+    }
+
+    await writeIdbCommittedSave(finalSave);
+    return {
+      save: finalSave,
+      awardedXp: totalAwardedXp,
+      alreadyCompleted: lastRes.alreadyCompleted,
+      persisted: true,
+    };
+  });
 }
 
 export function txStartGame(base: GameSaveState): SaveTransactionResult {
@@ -298,6 +571,7 @@ export function txCompleteModule(
   return {
     save: {
       ...base,
+      hasStarted: true,
       completedModules: [...base.completedModules, moduleId],
       coreCompletedModules: (base.coreCompletedModules ?? []).filter((id) => id !== moduleId),
       rewardLedger: ledger,
@@ -325,6 +599,7 @@ export function txCompleteCoreModule(
   return {
     save: {
       ...base,
+      hasStarted: true,
       coreCompletedModules: [...(base.coreCompletedModules ?? []), moduleId],
       rewardLedger: ledger,
       xp: sumRewardLedger(ledger),
@@ -417,6 +692,8 @@ export function txResetProgress(prevEpoch = 0): SaveTransactionResult {
       hasStarted: true,
       rewardLedger: {},
       resetEpoch: nextEpoch,
+      commitSeq: 0,
+      lineageId: generateLineageId(),
     },
     awardedXp: 0,
     alreadyCompleted: false,

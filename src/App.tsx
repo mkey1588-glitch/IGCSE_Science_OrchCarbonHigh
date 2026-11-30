@@ -51,7 +51,7 @@ export default function App() {
     [setActiveDistrict]
   );
 
-  const handleTriggerScanner = useCallback(() => {
+  const handleTriggerScanner = useCallback(async () => {
     audioEngine.playScannerPulse();
     setScannerNonce((n) => n + 1);
     const districtLandmarks = SCANNER_LANDMARKS.filter((l) => l.districtId === save.activeDistrict);
@@ -61,13 +61,14 @@ export default function App() {
         : districtLandmarks[0];
     if (pick) {
       setActiveLandmark(pick);
-      const reward = discoverLandmark(pick.id);
+      setLastScanReward(null);
+      const reward = await discoverLandmark(pick.id);
       setLastScanReward(reward);
     }
   }, [save.activeDistrict, nearby, discoverLandmark]);
 
   const handleSelectBeacon = useCallback(
-    (kind: 'module' | 'synthesis' | 'landmark', id: string) => {
+    async (kind: 'module' | 'synthesis' | 'landmark', id: string) => {
       audioEngine.playClick();
       if (kind === 'module') {
         setActiveAssessmentTier('Extended');
@@ -79,13 +80,21 @@ export default function App() {
         if (lm) {
           audioEngine.playScannerPulse();
           setActiveLandmark(lm);
-          const reward = discoverLandmark(lm.id);
+          setLastScanReward(null);
+          const reward = await discoverLandmark(lm.id);
           setLastScanReward(reward);
         }
       }
     },
     [discoverLandmark]
   );
+
+  const handleRetryPersistSave = useCallback(async () => {
+    const ok = await retryPersistSave();
+    if (ok && activeLandmark && lastScanReward && !lastScanReward.persisted) {
+      setLastScanReward({ awardedXp: 40, alreadyCompleted: false, persisted: true });
+    }
+  }, [retryPersistSave, activeLandmark, lastScanReward]);
 
   // Global world keyboard shortcuts (modals handle Escape, Tab focus trap, and form controls)
   useEffect(() => {
@@ -135,7 +144,7 @@ export default function App() {
           <span>{storageWarning}</span>
           <button
             type="button"
-            onClick={retryPersistSave}
+            onClick={() => void handleRetryPersistSave()}
             className="px-2.5 py-1 rounded-lg bg-rose-400 text-slate-950 font-bold shrink-0 cursor-pointer"
           >
             Retry Save

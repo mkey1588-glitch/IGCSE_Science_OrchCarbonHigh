@@ -13,7 +13,7 @@ import { useAccessibleDialog } from './useAccessibleDialog';
 interface SynthesisCrisisModalProps {
   quest: SynthesisQuest;
   isCompleted: boolean;
-  onComplete: (synthesisId: string) => RewardResult;
+  onComplete: (synthesisId: string) => Promise<RewardResult> | RewardResult;
   onClose: () => void;
 }
 
@@ -32,6 +32,7 @@ export const SynthesisCrisisModal: React.FC<SynthesisCrisisModalProps> = ({
   const [phase, setPhase] = useState<'loom' | 'sim'>(isCompleted ? 'sim' : 'loom');
   const [loomError, setLoomError] = useState<string | null>(null);
   const [resolutionOutcome, setResolutionOutcome] = useState<RewardResult | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const defaultParams = useMemo(
     () => Object.fromEntries(quest.controls.map((c) => [c.id, c.defaultValue])),
@@ -138,11 +139,16 @@ export const SynthesisCrisisModal: React.FC<SynthesisCrisisModalProps> = ({
     }
   };
 
-  const handleResolveCrisis = () => {
-    if (!sim.goalMet) return;
-    audioEngine.playVictoryFanfare();
-    const res = onComplete(quest.id);
-    setResolutionOutcome(res);
+  const handleResolveCrisis = async () => {
+    if (!sim.goalMet || isSubmitting) return;
+    setIsSubmitting(true);
+    try {
+      audioEngine.playVictoryFanfare();
+      const res = await onComplete(quest.id);
+      setResolutionOutcome(res);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -312,7 +318,7 @@ export const SynthesisCrisisModal: React.FC<SynthesisCrisisModalProps> = ({
                   >
                     <span>
                       {!resolutionOutcome.persisted
-                        ? `Progress could not be durably saved (${resolutionOutcome.storageError ?? 'browser storage error'}). Session-only in this tab.`
+                        ? `Progress could not be durably saved (${resolutionOutcome.storageError ?? 'browser storage error'}). Unsaved (+${resolutionOutcome.awardedXp} XP durably committed yet — click Retry Save above once storage recovers).`
                         : resolutionOutcome.alreadyCompleted
                         ? 'Already resolved — replay verified (+0 XP additional).'
                         : `Town crisis resolved! (+${resolutionOutcome.awardedXp} XP awarded, durably saved).`}
@@ -330,7 +336,7 @@ export const SynthesisCrisisModal: React.FC<SynthesisCrisisModalProps> = ({
                 {!resolutionOutcome && (
                   <button
                     type="button"
-                    disabled={!sim.goalMet}
+                    disabled={!sim.goalMet || isSubmitting}
                     onClick={handleResolveCrisis}
                     className={`w-full py-3 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition ${
                       sim.goalMet

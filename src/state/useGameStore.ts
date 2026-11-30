@@ -6,9 +6,10 @@ import {
   SaveTransactionResult,
   STORAGE_KEY_V2,
   SYNC_CHANNEL_NAME,
+  commitSaveTransaction,
   mergeWithDiskSave,
   readSaveFromStorage,
-  transactSave,
+  syncAuthoritativeSave,
   txCompleteCoreModule,
   txCompleteModule,
   txCompleteSynthesis,
@@ -18,7 +19,6 @@ import {
   txStartGame,
   txToggleEducatorUnlock,
   txToggleMuted,
-  writeSaveToStorage,
 } from './savePersistence';
 
 const TAB_DISTRICT_KEY = 'synapse_tab_district_v2';
@@ -74,18 +74,21 @@ export function useGameStore() {
   saveRef.current = save;
   const tabDistrictRef = useRef<DistrictId>(tabDistrict);
   tabDistrictRef.current = tabDistrict;
+  const pendingMutationsRef = useRef<Array<(base: GameSaveState) => SaveTransactionResult>>([]);
 
   // Keep Web Audio mute flag synchronized with current state without writing localStorage
   useEffect(() => {
     audioEngine.setMuted(save.muted);
   }, [save.muted]);
 
-  // Listen for cross-tab v2 localStorage changes ONLY (ignoring legacy v1 writes from old tabs)
+  // Listen for cross-tab v2 localStorage / IndexedDB commits (ignoring legacy v1 writes from old tabs)
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    let active = true;
 
-    const syncFromDisk = () => {
-      const { save: disk, persisted, storageError } = readSaveFromStorage(window.localStorage);
+    const syncFromDisk = async () => {
+      const { save: disk, persisted, storageError } = await syncAuthoritativeSave(window.localStorage);
+      if (!active) return;
       const localDistrict = tabDistrictRef.current;
       const merged = { ...mergeWithDiskSave(disk, saveRef.current), activeDistrict: localDistrict };
       saveRef.current = merged;
@@ -95,29 +98,37 @@ export function useGameStore() {
       }
     };
 
+    void syncFromDisk();
+
     const onStorage = (e: StorageEvent) => {
       // Strictly ignore legacy STORAGE_KEY v1 updates from still-open 364b062 tabs
       if (e.key === STORAGE_KEY_V2 || e.key === null) {
-        syncFromDisk();
+        void syncFromDisk();
       }
+    };
+    const onFocus = () => {
+      void syncFromDisk();
     };
 
     window.addEventListener('storage', onStorage);
-    window.addEventListener('focus', syncFromDisk);
+    window.addEventListener('focus', onFocus);
 
     let channel: BroadcastChannel | null = null;
     if (typeof BroadcastChannel !== 'undefined') {
       try {
         channel = new BroadcastChannel(SYNC_CHANNEL_NAME);
-        channel.onmessage = () => syncFromDisk();
+        channel.onmessage = () => {
+          void syncFromDisk();
+        };
       } catch {
         channel = null;
       }
     }
 
     return () => {
+      active = false;
       window.removeEventListener('storage', onStorage);
-      window.removeEventListener('focus', syncFromDisk);
+      window.removeEventListener('focus', onFocus);
       channel?.close();
     };
   }, []);
@@ -134,7 +145,7 @@ export function useGameStore() {
   }, []);
 
   const runTransaction = useCallback(
-    (mutator: (base: GameSaveState) => SaveTransactionResult): RewardResult => {
+    async (mutator: (base: GameSaveState) => SaveTransactionResult): Promise<RewardResult> => {
       if (typeof window === 'undefined') {
         const res = mutator(saveRef.current);
         saveRef.current = res.save;
@@ -145,73 +156,98 @@ export function useGameStore() {
           persisted: true,
         };
       }
-      const res = transactSave(window.localStorage, saveRef.current, mutator);
+
+      const queue = [...pendingMutationsRef.current, mutator];
+      const res = await commitSaveTransaction({
+        storage: window.localStorage,
+        mutators: queue,
+      });
       const withTabDistrict = { ...res.save, activeDistrict: tabDistrictRef.current };
       saveRef.current = withTabDistrict;
       setPersistedSave(withTabDistrict);
 
       if (res.persisted) {
+        pendingMutationsRef.current = [];
         setStorageWarning(null);
         broadcastUpdate();
-      } else {
-        setStorageWarning(
-          `Progress was updated in this tab only — durable save failed (${res.storageError ?? 'storage unavailable'}). Free storage space or click Retry Save.`
-        );
+        return {
+          awardedXp: res.awardedXp,
+          alreadyCompleted: res.alreadyCompleted,
+          persisted: true,
+        };
       }
 
+      pendingMutationsRef.current = queue;
+      setStorageWarning(
+        `Progress could not be durably saved (${res.storageError ?? 'storage unavailable'}). ${queue.length} unsaved change(s) queued — free storage space or click Retry Save.`
+      );
       return {
-        awardedXp: res.awardedXp,
-        alreadyCompleted: res.alreadyCompleted,
-        persisted: res.persisted,
+        awardedXp: 0,
+        alreadyCompleted: false,
+        persisted: false,
         storageError: res.storageError,
       };
     },
     [broadcastUpdate]
   );
 
-  const retryPersistSave = useCallback((): boolean => {
+  const retryPersistSave = useCallback(async (): Promise<boolean> => {
     if (typeof window === 'undefined') return true;
-    const res = writeSaveToStorage(window.localStorage, saveRef.current);
+    const queued =
+      pendingMutationsRef.current.length > 0
+        ? [...pendingMutationsRef.current]
+        : [(base: GameSaveState): SaveTransactionResult => ({ save: base, awardedXp: 0, alreadyCompleted: false, persisted: true })];
+
+    const res = await commitSaveTransaction({
+      storage: window.localStorage,
+      mutators: queued,
+    });
+    const withTabDistrict = { ...res.save, activeDistrict: tabDistrictRef.current };
+    saveRef.current = withTabDistrict;
+    setPersistedSave(withTabDistrict);
+
     if (res.persisted) {
+      pendingMutationsRef.current = [];
       setStorageWarning(null);
       broadcastUpdate();
-    } else {
-      setStorageWarning(
-        `Retry save failed (${res.storageError ?? 'storage unavailable'}). Progress remains in memory for this tab only.`
-      );
+      return true;
     }
-    return res.persisted;
+
+    setStorageWarning(
+      `Retry save failed (${res.storageError ?? 'storage unavailable'}). ${pendingMutationsRef.current.length} unsaved change(s) still queued — click Retry Save once storage recovers.`
+    );
+    return false;
   }, [broadcastUpdate]);
 
   const startGame = useCallback(() => {
     audioEngine.startAmbient();
     audioEngine.playTargetLocked();
-    runTransaction(txStartGame);
+    void runTransaction(txStartGame);
   }, [runTransaction]);
 
   const completeModule = useCallback(
-    (moduleId: string, bonusMultiplier = 1): RewardResult => {
+    async (moduleId: string, bonusMultiplier = 1): Promise<RewardResult> => {
       return runTransaction((base) => txCompleteModule(base, moduleId, bonusMultiplier));
     },
     [runTransaction]
   );
 
   const completeCoreModule = useCallback(
-    (moduleId: string, bonusMultiplier = 1): RewardResult => {
+    async (moduleId: string, bonusMultiplier = 1): Promise<RewardResult> => {
       return runTransaction((base) => txCompleteCoreModule(base, moduleId, bonusMultiplier));
     },
     [runTransaction]
   );
 
   const completeSynthesis = useCallback(
-    (synthesisId: string): RewardResult => {
+    async (synthesisId: string): Promise<RewardResult> => {
       return runTransaction((base) => txCompleteSynthesis(base, synthesisId));
     },
     [runTransaction]
   );
 
   const discoverLandmark = useCallback(
-    (landmarkId: string): RewardResult => {
+    async (landmarkId: string): Promise<RewardResult> => {
       return runTransaction((base) => txDiscoverLandmark(base, landmarkId));
     },
     [runTransaction]

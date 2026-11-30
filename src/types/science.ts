@@ -153,6 +153,8 @@ export interface GameSaveState {
   hasStarted: boolean;
   rewardLedger?: Record<string, number>;
   resetEpoch?: number;
+  commitSeq?: number;
+  lineageId?: string;
 }
 
 export interface RewardResult {

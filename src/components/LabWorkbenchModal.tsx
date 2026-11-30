@@ -30,8 +30,8 @@ interface LabWorkbenchModalProps {
   initialAssessmentTier?: AssessmentTier;
   completedModules: string[];
   coreCompletedModules: string[];
-  onCompleteModule: (moduleId: string, multiplier: number) => RewardResult;
-  onCompleteCoreModule: (moduleId: string, multiplier: number) => RewardResult;
+  onCompleteModule: (moduleId: string, multiplier: number) => Promise<RewardResult> | RewardResult;
+  onCompleteCoreModule: (moduleId: string, multiplier: number) => Promise<RewardResult> | RewardResult;
   onJumpToModule: (moduleId: string) => void;
   onClose: () => void;
 }
@@ -62,6 +62,7 @@ export const LabWorkbenchModal: React.FC<LabWorkbenchModalProps> = ({
   const [assessmentTier, setAssessmentTier] = useState<AssessmentTier>(initialAssessmentTier);
   const [showQuiz, setShowQuiz] = useState(false);
   const [quizSubmitted, setQuizSubmitted] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [submissionOutcome, setSubmissionOutcome] = useState<{
     awardedXp: number;
     alreadyCompleted: boolean;
@@ -299,22 +300,27 @@ export const LabWorkbenchModal: React.FC<LabWorkbenchModalProps> = ({
     setSubmissionOutcome(null);
   };
 
-  const handleSubmitQuiz = () => {
-    if (!sim.goalMet) return;
+  const handleSubmitQuiz = async () => {
+    if (!sim.goalMet || isSubmitting) return;
     setQuizSubmitted(true);
     if (allQuizCorrect) {
-      audioEngine.playVictoryFanfare();
-      const res =
-        assessmentTier === 'Core'
-          ? onCompleteCoreModule(module.id, bonusMultiplier)
-          : onCompleteModule(module.id, bonusMultiplier);
-      setSubmissionOutcome({
-        awardedXp: res.awardedXp,
-        alreadyCompleted: res.alreadyCompleted,
-        persisted: res.persisted,
-        storageError: res.storageError,
-        tier: assessmentTier,
-      });
+      setIsSubmitting(true);
+      try {
+        audioEngine.playVictoryFanfare();
+        const res =
+          assessmentTier === 'Core'
+            ? await onCompleteCoreModule(module.id, bonusMultiplier)
+            : await onCompleteModule(module.id, bonusMultiplier);
+        setSubmissionOutcome({
+          awardedXp: res.awardedXp,
+          alreadyCompleted: res.alreadyCompleted,
+          persisted: res.persisted,
+          storageError: res.storageError,
+          tier: assessmentTier,
+        });
+      } finally {
+        setIsSubmitting(false);
+      }
     } else {
       audioEngine.playClick();
       setSubmissionOutcome(null);
@@ -769,7 +775,7 @@ export const LabWorkbenchModal: React.FC<LabWorkbenchModalProps> = ({
                           >
                             {!submissionOutcome.persisted ? (
                               <>
-                                Progress could not be durably saved ({submissionOutcome.storageError ?? 'browser storage error'}). Recorded in this tab only (+{submissionOutcome.awardedXp} XP session-only; reload would lose changes).
+                                Progress could not be durably saved ({submissionOutcome.storageError ?? 'browser storage error'}). Unsaved (+{submissionOutcome.awardedXp} XP durably committed yet — click Retry Save above once storage recovers).
                               </>
                             ) : submissionOutcome.alreadyCompleted ? (
                               `Already mastered — replay verified (+0 XP additional, durably saved).`
@@ -784,7 +790,7 @@ export const LabWorkbenchModal: React.FC<LabWorkbenchModalProps> = ({
                         <button
                           type="button"
                           onClick={handleSubmitQuiz}
-                          disabled={!sim.goalMet}
+                          disabled={!sim.goalMet || isSubmitting}
                           className={`w-full py-2.5 rounded-xl text-xs font-bold transition ${
                             sim.goalMet
                               ? 'bg-gradient-to-r from-emerald-500 to-sky-500 text-slate-950 hover:brightness-110 cursor-pointer'
