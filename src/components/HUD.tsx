@@ -122,7 +122,7 @@ export const HUD: React.FC<HUDProps> = ({
           <div className="flex items-center justify-between gap-3 text-[11px] text-slate-400 mt-1">
             <span className="truncate">{getScientistRank(xp)}</span>
             <span className="font-mono-tech text-emerald-400 shrink-0">
-              {completedModules.length}/45 Full{coreCompletedModules.length > 0 ? ` (+${coreCompletedModules.length} Core)` : ''} · {completedSyntheses.length}/12 Crises
+              {completedModules.length}/45 Full{coreCompletedModules.length > 0 ? ` (+${coreCompletedModules.length} Core)` : ''} · {completedSyntheses.length}/{SYNTHESIS_QUESTS.length} Crises
             </span>
           </div>
           <div className="mt-2 h-1.5 w-full bg-slate-800 rounded-full overflow-hidden">

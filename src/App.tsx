@@ -20,6 +20,8 @@ export default function App() {
     completeModule,
     completeCoreModule,
     completeSynthesis,
+    saveCrisisDraft,
+    submitCrisisEvidence,
     discoverLandmark,
     setActiveDistrict,
     cycleTimeOfDay,
@@ -280,7 +282,12 @@ export default function App() {
         <SynthesisCrisisModal
           quest={activeSynthesis}
           isCompleted={save.completedSyntheses.includes(activeSynthesis.id)}
+          isEducatorMode={save.educatorUnlockAll}
+          evidenceDraft={save.crisisEvidenceDrafts?.[activeSynthesis.id] ?? null}
+          acceptedEvidence={save.acceptedCrisisEvidence?.[activeSynthesis.id] ?? null}
           onComplete={completeSynthesis}
+          onSaveDraft={(draft) => saveCrisisDraft(activeSynthesis.id, draft)}
+          onSubmitEvidence={(submission) => submitCrisisEvidence(activeSynthesis.id, submission)}
           onClose={() => setActiveSynthesisId(null)}
         />
       )}

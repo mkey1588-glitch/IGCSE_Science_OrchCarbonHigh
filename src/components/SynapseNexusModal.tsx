@@ -180,7 +180,7 @@ export const SynapseNexusModal: React.FC<SynapseNexusModalProps> = ({
 
             <div className="space-y-2 pt-2 border-t border-slate-700/50">
               <div className="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
-                <Flame className="w-4 h-4" /> 12 Synapse Synthesis Town Crises
+                <Flame className="w-4 h-4" /> {SYNTHESIS_QUESTS.length} Synapse Synthesis Town Crises
               </div>
               <div className="grid grid-cols-1 gap-2">
                 {SYNTHESIS_QUESTS.map((syn) => {
