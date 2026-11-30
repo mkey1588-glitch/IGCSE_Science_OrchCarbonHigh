@@ -157,6 +157,7 @@ export interface SynC3TrialSnapshot {
     extDesalKw: number;
     grossDesalKw?: number;
     internalCondenserKw?: number;
+    condenserCoolingRejectKw?: number;
     productSalinityGL: number;
     brineSalinityGL: number;
     waterOutputLh: number;

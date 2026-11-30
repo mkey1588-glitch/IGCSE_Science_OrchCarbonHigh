@@ -579,7 +579,7 @@ export const SynthesisCrisisModal: React.FC<SynthesisCrisisModalProps> = ({
                         • Conserved {SYN_C3_CONSTANTS.recHeatAvailableKw.toFixed(1)} kW CHP split: Q_canopy ({liveSynC3.recCanopyKw.toFixed(1)} kW) + Q_desal_rec ({liveSynC3.recDesalUsedKw.toFixed(1)} kW) + Q_vented ({liveSynC3.recVentedKw.toFixed(1)} kW) = 50.0 kW; canopy T ({liveSynC3.canopyTempC.toFixed(1)} °C) is a measured outcome above 8.0 °C ambient (UA = 2.0 kW/°C).
                       </p>
                       <p>
-                        • Vacuum distiller demand (65 °C, {SYN_C3_CONSTANTS.waterOutputLh} L/h): {SYN_C3_CONSTANTS.grossDesalDutyKw.toFixed(1)} kW gross ({SYN_C3_CONSTANTS.evapLatentKw.toFixed(2)} kW evaporation at {SYN_C3_CONSTANTS.latentHeatKjPerKg.toLocaleString()} kJ/kg + {SYN_C3_CONSTANTS.sensiblePreheatKw.toFixed(2)} kW feed preheat + {SYN_C3_CONSTANTS.vesselLossKw.toFixed(2)} kW losses) minus {SYN_C3_CONSTANTS.internalCondenserRecoveryKw.toFixed(1)} kW internal vapour-condenser recovery = 42.0 kW net external demand ({liveSynC3.recDesalUsedKw.toFixed(1)} kW CHP + {liveSynC3.extDesalKw.toFixed(1)} kW electric trim boiler).
+                        • Vacuum distiller demand (65.0 °C, {SYN_C3_CONSTANTS.waterOutputLh} L/h from {SYN_C3_CONSTANTS.feedFlowLh} L/h feed at {SYN_C3_CONSTANTS.ambientTempC.toFixed(1)} °C): {SYN_C3_CONSTANTS.grossDesalDutyKw.toFixed(1)} kW gross ({SYN_C3_CONSTANTS.evapLatentKw.toFixed(2)} kW evaporation at {SYN_C3_CONSTANTS.latentHeatKjPerKg.toLocaleString()} kJ/kg + {SYN_C3_CONSTANTS.sensiblePreheatKw.toFixed(2)} kW sensible preheat + {SYN_C3_CONSTANTS.vesselLossKw.toFixed(2)} kW losses). Condensing vapour releases {SYN_C3_CONSTANTS.evapLatentKw.toFixed(2)} kW: {SYN_C3_CONSTANTS.internalCondenserRecoveryKw.toFixed(1)} kW preheats feed to {SYN_C3_CONSTANTS.preheatOutTempC.toFixed(1)} °C and {SYN_C3_CONSTANTS.condenserCoolingRejectKw.toFixed(2)} kW rejects to the cooling loop, leaving {SYN_C3_CONSTANTS.desalHeatDutyKw.toFixed(1)} kW net external demand ({liveSynC3.recDesalUsedKw.toFixed(1)} kW CHP + {liveSynC3.extDesalKw.toFixed(1)} kW electric trim boiler; balanced limit ≤ {SYN_C3_CONSTANTS.balancedMaxExtKw.toFixed(1)} kW).
                       </p>
                       <p>
                         • Live distillate salinity: {liveSynC3.productSalinityGL.toFixed(2)} g/L from {liveSynC3.feedSalinityGL} g/L brackish feed (99.0% non-volatile salt rejection at {SYN_C3_CONSTANTS.waterOutputLh} L/h; 12 g/L reference = 0.12 g/L; scenario irrigation target ≤ {SYN_C3_CONSTANTS.maxPotableSalinityGL.toFixed(2)} g/L). Stays constant when only heat share changes because vapour separation rejects ions regardless of heat source.
@@ -874,12 +874,12 @@ export const SynthesisCrisisModal: React.FC<SynthesisCrisisModalProps> = ({
                               ? `Uses captured Trial A (${draft.trialA.settings.canopyHeatSharePct}%: ${draft.trialA.readings.canopyTempC.toFixed(1)} °C, ${draft.trialA.readings.photosynthesisRate.toFixed(1)} /min, ${draft.trialA.readings.extDesalKw.toFixed(1)} kW) and Trial B (${draft.trialB.settings.canopyHeatSharePct}%: ${draft.trialB.readings.canopyTempC.toFixed(1)} °C, ${draft.trialB.readings.photosynthesisRate.toFixed(1)} /min, ${draft.trialB.readings.extDesalKw.toFixed(1)} kW).`
                               : 'Quotes exact readings matching both captured Trial A and Trial B rows.'}
                           </p>
-                          <p>3. <strong>Trade-Off Mechanism:</strong> Explains how shifting 50.0 kW CHP heat toward the canopy warms enzymes (P05→B06) while increasing electric boiler trim power toward 42.0 kW net (58.0 kW gross minus 16.0 kW internal condenser recovery).</p>
+                          <p>3. <strong>Trade-Off Mechanism:</strong> Explains how shifting 50.0 kW CHP heat toward the canopy warms enzymes (P05→B06) while increasing electric boiler trim power toward 50.0 kW net (58.0 kW gross minus 8.0 kW internal condenser feed preheating to 55.8 °C, with 38.9 kW rejected to the cooling loop; balanced boiler limit ≤ 35.0 kW).</p>
                           <p>
                             4. <strong>Salinity Justification:</strong>{' '}
                             {draft.trialA && draft.trialB
-                              ? `Accounts for why distillate salinity stays ${draft.trialA.readings.productSalinityGL.toFixed(2)} g/L (1.0% of ${draft.trialA.settings.feedSalinityGL} g/L feed, within ≤ 0.50 g/L target) across both captured trials under constant-output distillation (C10).`
-                              : 'Accounts for why distillate salinity (1.0% of chosen feed salinity, e.g., 0.12 g/L at 12 g/L vs ≤ 0.50 g/L target) stays invariant across heat splits (C10).'}
+                              ? `Accounts for why distillate salinity stays ${draft.trialA.readings.productSalinityGL.toFixed(2)} g/L (1.0% of ${draft.trialA.settings.feedSalinityGL} g/L feed, within ≤ 0.50 g/L scenario irrigation target) across both captured trials under constant-output distillation (C10).`
+                              : 'Accounts for why distillate salinity (1.0% of chosen feed salinity: 0.04, 0.12, 0.24 g/L at 4, 12, 24 g/L vs ≤ 0.50 g/L scenario irrigation target) stays invariant across heat splits (C10).'}
                           </p>
                         </div>
                       )}
@@ -1017,7 +1017,7 @@ export const SynthesisCrisisModal: React.FC<SynthesisCrisisModalProps> = ({
                                         type="text"
                                         inputMode="decimal"
                                         aria-label={`Row ${slot} ${field} numeric value`}
-                                        placeholder={field === 'plant' ? 'e.g. 12.2' : 'e.g. 2.0'}
+                                        placeholder={field === 'plant' ? 'e.g. 12.2' : 'e.g. 10.0'}
                                         value={cit.valueText}
                                         onChange={(e) =>
                                           updateRowCitation(slot, field, { valueText: e.target.value })

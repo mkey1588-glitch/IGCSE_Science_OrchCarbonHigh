@@ -133,15 +133,15 @@ async function runTests() {
     // Educator Mode preview awards 0 assessed XP and keeps learner draft/progress intact
     await pageA.getByRole('button', { name: /Enable Educator Mode/i }).click();
     let dlgA = await launchSynC3Phase2ViaConservatory(pageA);
-    await pageA.locator('#sync3-capture-a').click(); // 20%
+    await pageA.locator('#sync3-capture-a').click(); // 20% (10.0 kW)
     await setRangeValue(pageA.locator('#crisis-control-SYN-C3-canopyHeatSharePct'), 60);
-    await pageA.locator('#sync3-capture-b').click(); // 60%
+    await pageA.locator('#sync3-capture-b').click(); // 60% (30.0 kW)
     await pageA.locator('#sync3-recommendation').selectOption('balanced_60_70');
-    await fillRowCitations(pageA, 'A', { plantVal: '12.2', powerVal: '2.0' });
-    await fillRowCitations(pageA, 'B', { plantVal: '48.8', powerVal: '22.0' });
+    await fillRowCitations(pageA, 'A', { plantVal: '12.2', powerVal: '10.0' });
+    await fillRowCitations(pageA, 'B', { plantVal: '48.8', powerVal: '30.0' });
     await pageA
       .locator('#sync3-reasoning')
-      .fill('Educator check: Trial A (12.2 /min, 2.0 kW) vs Trial B (48.8 /min, 22.0 kW) keeps salinity steady.');
+      .fill('Educator check: Trial A (12.2 /min, 10.0 kW) vs Trial B (48.8 /min, 30.0 kW) keeps salinity steady.');
     await pageA.locator('#sync3-submit-evidence').click();
     await dlgA
       .getByText(/Educator Mode preview validated \(\+0 assessed XP awarded; previously earned progress preserved\)/i)
@@ -150,12 +150,14 @@ async function runTests() {
     await pageA.getByRole('button', { name: /Educator Mode: All Crises Open/i }).click();
     await pageA.getByRole('button', { name: /Enable Educator Mode/i }).waitFor({ timeout: 5000 });
     await pageA.reload({ waitUntil: 'domcontentloaded' });
-    await pageA.getByText('120 XP', { exact: true }).waitFor({ timeout: 5000 });
+    await pageA.getByText('120 XP', { exact: true }).waitFor({ timeout: 10000 });
     await pageA.getByText(/0\/13 Crises/).waitFor({ timeout: 5000 });
 
-    // Learner mode: verify live salinity across 4, 12, 24 g/L + reconciled heat balance
+    // Learner mode: verify live salinity across 4, 12, 24 g/L + reconciled heat balance (SYN-C3-v2.0)
     dlgA = await launchSynC3Phase2ViaConservatory(pageA);
-    await dlgA.getByText(/58\.0 kW gross.*minus 16\.0 kW internal vapour-condenser recovery = 42\.0 kW net/i).waitFor({ timeout: 3000 });
+    await dlgA
+      .getByText(/58\.0 kW gross.*8\.0 kW preheats feed to 55\.8 °C and 38\.90 kW rejects to the cooling loop, leaving 50\.0 kW net external demand/i)
+      .waitFor({ timeout: 3000 });
     await setRangeValue(pageA.locator('#crisis-control-SYN-C3-feedSalinityGL'), 24);
     await dlgA.getByText(/0\.24 g\/L \(72 L\/h\)/).waitFor({ timeout: 3000 });
     await dlgA.getByText(/Live distillate salinity: 0\.24 g\/L from 24 g\/L brackish feed/i).waitFor({ timeout: 3000 });
@@ -189,14 +191,14 @@ async function runTests() {
     assert.ok(!tableText.includes('90%'));
     await setRangeValue(pageA.locator('#crisis-control-SYN-C3-canopyHeatSharePct'), 60);
 
-    // Fix 1 exact reproduction: swapped structured citations + swapped prose
+    // Fix 1 reproduction: swapped structured citations + swapped prose -> rejected
     await pageA.locator('#sync3-recommendation').selectOption('balanced_60_70');
-    await fillRowCitations(pageA, 'A', { plantVal: '48.8', powerVal: '22.0' });
-    await fillRowCitations(pageA, 'B', { plantVal: '12.2', powerVal: '2.0' });
+    await fillRowCitations(pageA, 'A', { plantVal: '48.8', powerVal: '30.0' });
+    await fillRowCitations(pageA, 'B', { plantVal: '12.2', powerVal: '10.0' });
     await pageA
       .locator('#sync3-reasoning')
       .fill(
-        'Trial A gives 48.8 /min at 22.0 kW. Trial B gives 12.2 /min at 2.0 kW. I used these readings to compare crop output and heating power.'
+        'Trial A gives 48.8 /min at 30.0 kW. Trial B gives 12.2 /min at 10.0 kW. I used these readings to compare crop output and heating power.'
       );
     await pageA.locator('#sync3-submit-evidence').click();
     await dlgA.locator('[role="alert"]').waitFor({ timeout: 3000 });
@@ -204,16 +206,16 @@ async function runTests() {
     await dlgA.locator('#sync3-cite-row-B').getByText('Row B Needs Attention', { exact: true }).waitFor({ timeout: 3000 });
     await pageA.getByText('120 XP', { exact: true }).waitFor({ timeout: 3000 });
 
-    // Fix 1 missing citation, wrong metric, wrong unit, reuse single citation
+    // Fix 1 wrong metric/unit/trial in structured citations
     const goodReasoning20_60 =
-      'Trial A (20%) reaches 12.2 /min at 13.0 °C with 2.0 kW electric boiler heat. Raising canopy share in Trial B (60%) achieves 48.8 /min at 22.0 kW while vacuum distillation keeps distillate at 0.12 g/L.';
-    await fillRowCitations(pageA, 'A', { plantVal: '', powerVal: '2.0' });
-    await fillRowCitations(pageA, 'B', { plantVal: '48.8', powerVal: '22.0' });
+      'Trial A gave 12.2 /min at 10.0 kW. Trial B reached 48.8 /min, up from the baseline of 12.2 /min, and required 30.0 kW external power while distillate held at 0.12 g/L.';
+    await fillRowCitations(pageA, 'A', { plantVal: '', powerVal: '10.0' });
+    await fillRowCitations(pageA, 'B', { plantVal: '48.8', powerVal: '30.0' });
     await pageA.locator('#sync3-reasoning').fill(goodReasoning20_60);
     await pageA.locator('#sync3-submit-evidence').click();
     await dlgA.locator('#sync3-cite-row-A').getByText('Row A Needs Attention', { exact: true }).waitFor({ timeout: 3000 });
 
-    await fillRowCitations(pageA, 'A', { plantMetric: 'canopyTempC', plantUnit: 'kW', plantVal: '12.2', powerVal: '2.0' });
+    await fillRowCitations(pageA, 'A', { plantMetric: 'canopyTempC', plantUnit: 'kW', plantVal: '12.2', powerVal: '10.0' });
     await pageA.locator('#sync3-submit-evidence').click();
     await dlgA.locator('#sync3-cite-row-A').getByText(/requires unit '°C'/i).waitFor({ timeout: 3000 });
 
@@ -221,23 +223,35 @@ async function runTests() {
       plantTrial: 'B',
       plantVal: '48.8',
       powerTrial: 'B',
-      powerVal: '22.0',
+      powerVal: '30.0',
     });
     await pageA.locator('#sync3-submit-evidence').click();
     await dlgA.locator('#sync3-cite-row-A').getByText(/bound to Trial B instead of Trial A/i).first().waitFor({ timeout: 3000 });
 
-    // Swapped prose with valid structured fields MUST still fail
-    await fillRowCitations(pageA, 'A', { plantVal: '12.2', powerVal: '2.0' });
-    await fillRowCitations(pageA, 'B', { plantVal: '48.8', powerVal: '22.0' });
+    // Single-sentence swapped prose WITH valid structured fields MUST fail (0 XP & incomplete even after reload!)
+    await fillRowCitations(pageA, 'A', { plantVal: '12.2', powerVal: '10.0' });
+    await fillRowCitations(pageA, 'B', { plantVal: '48.8', powerVal: '30.0' });
     await pageA
       .locator('#sync3-reasoning')
       .fill(
-        'Trial A gives 48.8 /min at 22.0 kW. Trial B gives 12.2 /min at 2.0 kW. I used these readings to compare crop output and heating power.'
+        'Trial A gives 48.8 /min at 30.0 kW, whereas Trial B gives 12.2 /min at 10.0 kW. I used these readings to compare crop output and heating power.'
       );
     await pageA.locator('#sync3-submit-evidence').click();
-    await dlgA.locator('#sync3-cite-row-A').getByText(/attributes 48\.8 .*to Trial A/i).waitFor({ timeout: 3000 });
+    await dlgA.locator('#sync3-cite-row-A').getByText(/attributes 48\.8 \/min to Trial A/i).waitFor({ timeout: 3000 });
+    await dlgA.locator('#sync3-cite-row-B').getByText(/attributes 12\.2 \/min to Trial B/i).waitFor({ timeout: 3000 });
+    await pageA.reload({ waitUntil: 'domcontentloaded' });
+    await pageA.getByText('120 XP', { exact: true }).waitFor({ timeout: 10000 });
+    await pageA.getByText(/0\/13 Crises/).waitFor({ timeout: 5000 });
+    dlgA = await launchSynC3Phase2ViaConservatory(pageA);
 
-    // Enter consistent 20% / 60% citations + reasoning, reload pageA to confirm full draft recovery
+    // Wrong prose metric/unit rejected too
+    await pageA
+      .locator('#sync3-reasoning')
+      .fill('Trial A gave 12.2 °C at 10.0 kW, whereas Trial B gave 48.8 /min at 30.0 kW.');
+    await pageA.locator('#sync3-submit-evidence').click();
+    await dlgA.locator('#sync3-cite-row-A').getByText(/attributes 12\.2 °C to Trial A/i).waitFor({ timeout: 3000 });
+
+    // Enter valid multi-sentence baseline comparison + 20%/60% citations, reload pageA to confirm full draft recovery
     await pageA.locator('#sync3-reasoning').fill(goodReasoning20_60);
     await pageA.waitForFunction(
       ([k, txt]) => {
@@ -250,6 +264,7 @@ async function runTests() {
       { timeout: 5000 }
     );
     await pageA.reload({ waitUntil: 'domcontentloaded' });
+    await pageA.getByText('120 XP', { exact: true }).waitFor({ timeout: 10000 });
     dlgA = await launchSynC3Phase2ViaConservatory(pageA);
     assert.equal(await pageA.locator('#sync3-cite-A-plant-value').inputValue(), '12.2');
     assert.equal(await pageA.locator('#sync3-cite-B-plant-value').inputValue(), '48.8');
@@ -263,62 +278,119 @@ async function runTests() {
     await dlgA.locator('#sync3-cite-row-A').getByText(/invalidating your previous citation/i).first().waitFor({ timeout: 3000 });
     await setRangeValue(pageA.locator('#crisis-control-SYN-C3-canopyHeatSharePct'), 20);
     await pageA.locator('#sync3-capture-a').click();
-    await fillRowCitations(pageA, 'A', { plantVal: '12.2', powerVal: '2.0' });
-    await pageA.waitForTimeout(150);
+    await fillRowCitations(pageA, 'A', { plantVal: '12.2', powerVal: '10.0' });
+    await pageA.waitForFunction(
+      ([k]) => {
+        const raw = localStorage.getItem(k);
+        if (!raw) return false;
+        const d = JSON.parse(raw).crisisEvidenceDrafts?.['SYN-C3'];
+        return d?.trialA?.settings?.canopyHeatSharePct === 20 && d?.citations?.A?.power?.valueText === '10.0';
+      },
+      [STORAGE_V2],
+      { timeout: 5000 }
+    );
 
     // =========================================================================
-    // 2. Fix 2 Exact Reproduction: Tab A holds unsubmitted 20%/60% draft;
-    // Tab B replaces Trial B with 80% (58.0 /min, 32.0 kW); Tab A submits old draft -> 0 XP conflict!
-    // Reload Tab B -> 80% Trial B survives & crisis still incomplete!
-    // Then Tab B submits valid 80% comparison; also verify simultaneous commit race & replay!
+    // 2. Fix 2 E2E: Tab A holds unsubmitted A20/B60 draft;
+    // Tab B replaces Trial B with 80% (58.0 /min, 40.0 kW) & confirms saved in localStorage;
+    // Tab A submits old draft -> clear stale warning, 0 new XP (120 XP), no completion, B80 preserved on reload!
+    // Then submit latest B80 evidence once -> 420 XP, reload BOTH tabs -> both show 420 XP, completion & B80!
+    // Replay adds +0 XP!
     // =========================================================================
     const pageB = await ctx.newPage();
     attachErrorTracking(pageB, 'round2-B');
     await pageB.goto(BASE_URL, { waitUntil: 'domcontentloaded' });
-    await pageB.getByText('120 XP', { exact: true }).waitFor({ timeout: 5000 });
+    await pageB.getByText('120 XP', { exact: true }).waitFor({ timeout: 10000 });
     const dlgB = await launchSynC3Phase2ViaConservatory(pageB);
 
     await setRangeValue(pageB.locator('#crisis-control-SYN-C3-canopyHeatSharePct'), 80);
-    await pageB.locator('#sync3-capture-b').click(); // Trial B now 80% (58.0 /min, 32.0 kW)
+    await pageB.locator('#sync3-capture-b').click(); // Trial B now 80% (58.0 /min, 40.0 kW)
     await dlgB.locator('tr', { hasText: 'Trial B' }).getByText('80%').waitFor({ timeout: 3000 });
-    await pageB.waitForTimeout(150);
+    await pageB.waitForFunction(
+      (k) => {
+        const raw = localStorage.getItem(k);
+        return raw ? JSON.parse(raw).crisisEvidenceDrafts?.['SYN-C3']?.trialB?.settings?.canopyHeatSharePct === 80 : false;
+      },
+      STORAGE_V2,
+      { timeout: 5000 }
+    );
 
-    // Return to Tab A and submit stale 20%/60% draft BEFORE either tab completed -> 0 XP conflict!
+    // Submit Tab A's old A20/B60 draft BEFORE either tab completes -> stale warning, 0 new XP, incomplete, B80 intact!
     await pageA.locator('#sync3-submit-evidence').click();
     await dlgA.locator('[role="alert"]').getByText(/Stale evidence submission rejected \(\+0 XP\)/i).waitFor({ timeout: 5000 });
     await pageA.getByText('120 XP', { exact: true }).waitFor({ timeout: 3000 });
+    await pageA.getByText(/0\/13 Crises/).waitFor({ timeout: 3000 });
 
     // Reload Tab B -> verify 80% Trial B survived and crisis is still incomplete (0/13 Crises, 120 XP)
     await pageB.reload({ waitUntil: 'domcontentloaded' });
-    await pageB.getByText('120 XP', { exact: true }).waitFor({ timeout: 5000 });
+    await pageB.getByText('120 XP', { exact: true }).waitFor({ timeout: 10000 });
     await pageB.getByText(/0\/13 Crises/).waitFor({ timeout: 5000 });
     const dlgB2 = await launchSynC3Phase2ViaConservatory(pageB);
     await dlgB2.locator('tr', { hasText: 'Trial B' }).getByText('80%').waitFor({ timeout: 3000 });
+    await dlgB2.locator('tr', { hasText: 'Trial B' }).getByText('40.0 kW').waitFor({ timeout: 3000 });
 
-    // Load Latest Saved Draft in Tab A cleanly and prepare BOTH tabs with identical valid 80% comparison for simultaneous commit race!
+    // Submit latest B80 evidence ONCE from Tab A (using baseline-reference prose) -> 420 XP
     await pageA.locator('#sync3-load-latest-draft').click();
     await dlgA.locator('tr', { hasText: 'Trial B' }).getByText('80%').waitFor({ timeout: 3000 });
     const goodReasoning80 =
-      'Trial A at 20% reaches only 12.2 /min at 2.0 kW electric heat, whereas Trial B at 80% achieves 58.0 /min at 28.0 °C with 32.0 kW electric boiler power while constant-output distillation maintains 0.12 g/L salinity.';
-    // Prepare Tab A with the valid updated 80% comparison, then sync Tab B via Load Latest Saved Draft
-    // so both tabs race simultaneously from the exact same valid revision!
+      'Trial A gave 12.2 /min at 10.0 kW. Trial B reached 58.0 /min, up from the baseline of 12.2 /min, and required 40.0 kW external power while distillation kept salinity at 0.12 g/L.';
     await pageA.locator('#sync3-recommendation').selectOption('peak_yield_80');
-    await fillRowCitations(pageA, 'A', { plantVal: '12.2', powerVal: '2.0' });
-    await fillRowCitations(pageA, 'B', { plantVal: '58.0', powerVal: '32.0' });
+    await fillRowCitations(pageA, 'A', { plantVal: '12.2', powerVal: '10.0' });
+    await fillRowCitations(pageA, 'B', { plantVal: '58.0', powerVal: '40.0' });
     await pageA.locator('#sync3-reasoning').fill(goodReasoning80);
-    await pageA.waitForFunction(
-      ([k, txt]) => {
-        const d = JSON.parse(localStorage.getItem(k)).crisisEvidenceDrafts?.['SYN-C3'];
-        return d?.reasoningText === txt && d?.citations?.B?.plant?.valueText === '58.0';
-      },
-      [STORAGE_V2, goodReasoning80],
+    await pageA.locator('#sync3-submit-evidence').click();
+    await dlgA.getByText(/Evidence accepted & crisis resolved! \(\+300 XP awarded, durably saved\)/i).waitFor({ timeout: 5000 });
+
+    // Reload BOTH Tab A and Tab B -> BOTH show 420 XP, 1/13 Crises, and identical accepted B80 trial!
+    await pageA.reload({ waitUntil: 'domcontentloaded' });
+    await pageB.reload({ waitUntil: 'domcontentloaded' });
+    await pageA.getByText('420 XP', { exact: true }).waitFor({ timeout: 10000 });
+    await pageB.getByText('420 XP', { exact: true }).waitFor({ timeout: 10000 });
+    await pageA.getByText(/1\/13 Crises/).waitFor({ timeout: 5000 });
+    await pageB.getByText(/1\/13 Crises/).waitFor({ timeout: 5000 });
+    const dlgAAfter = await launchSynC3Phase2ViaConservatory(pageA);
+    const dlgBAfter = await launchSynC3Phase2ViaConservatory(pageB);
+    await dlgAAfter.locator('tr', { hasText: 'Trial B' }).getByText('80%').waitFor({ timeout: 3000 });
+    await dlgBAfter.locator('tr', { hasText: 'Trial B' }).getByText('80%').waitFor({ timeout: 3000 });
+    await dlgAAfter.locator('tr', { hasText: 'Trial B' }).getByText('40.0 kW').waitFor({ timeout: 3000 });
+    await dlgBAfter.locator('tr', { hasText: 'Trial B' }).getByText('40.0 kW').waitFor({ timeout: 3000 });
+
+    // Replay awards +0 extra XP
+    await pageA.locator('#sync3-submit-evidence').click();
+    await dlgAAfter.getByText(/Already resolved — replay submission verified \(\+0 extra XP awarded/i).waitFor({ timeout: 5000 });
+    await pageA.reload({ waitUntil: 'domcontentloaded' });
+    await pageA.getByText('420 XP', { exact: true }).waitFor({ timeout: 10000 });
+    await ctx.close();
+
+    // Concurrent duplicate submission race in fresh two-tab context (120 XP -> 420 XP once, +0 XP replay)
+    const ctxDupSyn = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const dupA = await ctxDupSyn.newPage();
+    const dupB = await ctxDupSyn.newPage();
+    attachErrorTracking(dupA, 'round2-dup-A');
+    attachErrorTracking(dupB, 'round2-dup-B');
+    await dupA.goto(BASE_URL, { waitUntil: 'domcontentloaded' });
+    await seedB06SaveAndReload(dupA);
+    await dupB.goto(BASE_URL, { waitUntil: 'domcontentloaded' });
+    await dupB.getByText('120 XP', { exact: true }).waitFor({ timeout: 10000 });
+
+    const dDupA = await launchSynC3Phase2ViaConservatory(dupA);
+    await dupA.locator('#sync3-capture-a').click(); // 20%
+    await setRangeValue(dupA.locator('#crisis-control-SYN-C3-canopyHeatSharePct'), 60);
+    await dupA.locator('#sync3-capture-b').click(); // 60%
+    await dupA.locator('#sync3-recommendation').selectOption('balanced_60_70');
+    await fillRowCitations(dupA, 'A', { plantVal: '12.2', powerVal: '10.0' });
+    await fillRowCitations(dupA, 'B', { plantVal: '48.8', powerVal: '30.0' });
+    const dupReasoning =
+      'Trial A gave 12.2 /min at 10.0 kW, whereas Trial B reached 48.8 /min at 30.0 kW with steady 0.12 g/L distillate.';
+    await dupA.locator('#sync3-reasoning').fill(dupReasoning);
+    await dupA.waitForFunction(
+      ([k, txt]) => JSON.parse(localStorage.getItem(k)).crisisEvidenceDrafts?.['SYN-C3']?.reasoningText === txt,
+      [STORAGE_V2, dupReasoning],
       { timeout: 5000 }
     );
-    await pageB.locator('#sync3-load-latest-draft').click();
-    assert.equal(await pageB.locator('#sync3-cite-B-plant-value').inputValue(), '58.0');
+    const dDupB = await launchSynC3Phase2ViaConservatory(dupB);
 
-    // Force simultaneous commit race between Tab A and Tab B
-    for (const [lbl, pg] of [['A', pageA], ['B', pageB]]) {
+    for (const [lbl, pg] of [['A', dupA], ['B', dupB]]) {
       await pg.evaluate((label) => {
         window[`__syn_release_${label}`] = null;
         window.__SYNAPSE_COMMIT_HOOK__ = () =>
@@ -329,42 +401,31 @@ async function runTests() {
       }, lbl);
     }
     await Promise.all([
-      pageA.locator('#sync3-submit-evidence').click(),
-      pageB.locator('#sync3-submit-evidence').click(),
+      dupA.locator('#sync3-submit-evidence').click(),
+      dupB.locator('#sync3-submit-evidence').click(),
     ]);
-    await pageA.waitForFunction(() => window.__syn_entered_A === true, null, { timeout: 5000 });
-    await pageB.waitForFunction(() => window.__syn_entered_B === true, null, { timeout: 5000 });
-    await pageA.evaluate(() => window.__syn_release_A());
-    await pageA.waitForTimeout(100);
-    await pageB.evaluate(() => window.__syn_release_B());
-
-    await dlgA.getByText(/Evidence accepted & crisis resolved! \(\+300 XP awarded, durably saved\)/i).waitFor({ timeout: 5000 });
-    await dlgB2.getByText(/Already resolved — replay submission verified \(\+0 extra XP awarded/i).waitFor({ timeout: 5000 });
-
-    // Remove test hook and reload both tabs -> both show 420 XP, 1/13 Crises, and accepted 80% evidence
-    await pageA.reload({ waitUntil: 'domcontentloaded' });
-    await pageB.reload({ waitUntil: 'domcontentloaded' });
-    await pageA.getByText('420 XP', { exact: true }).waitFor({ timeout: 5000 });
-    await pageB.getByText('420 XP', { exact: true }).waitFor({ timeout: 5000 });
-    await pageA.getByText(/1\/13 Crises/).waitFor({ timeout: 5000 });
-    const savedV2 = await pageA.evaluate((k) => JSON.parse(window.localStorage.getItem(k)), STORAGE_V2);
-    assert.equal(savedV2.xp, 420);
-    assert.equal(savedV2.acceptedCrisisEvidence['SYN-C3'].trialB.settings.canopyHeatSharePct, 80);
-
-    // Sequential replay awards +0 extra XP
-    const dlgReplay = await launchSynC3Phase2ViaConservatory(pageA);
-    await pageA.locator('#sync3-submit-evidence').click();
-    await dlgReplay.getByText(/Already resolved — replay submission verified \(\+0 extra XP awarded/i).waitFor({ timeout: 5000 });
-    assert.equal((await pageA.evaluate((k) => JSON.parse(window.localStorage.getItem(k)), STORAGE_V2)).xp, 420);
+    await dupA.waitForFunction(() => window.__syn_entered_A === true, null, { timeout: 5000 });
+    await dupB.waitForFunction(() => window.__syn_entered_B === true, null, { timeout: 5000 });
+    await dupA.evaluate(() => window.__syn_release_A());
+    await dupA.waitForTimeout(100);
+    await dupB.evaluate(() => window.__syn_release_B());
+    await dDupA.getByText(/Evidence accepted & crisis resolved! \(\+300 XP awarded, durably saved\)/i).waitFor({ timeout: 5000 });
+    await dDupB.getByText(/Already resolved — replay submission verified \(\+0 extra XP awarded/i).waitFor({ timeout: 5000 });
+    await dupA.reload({ waitUntil: 'domcontentloaded' });
+    await dupB.reload({ waitUntil: 'domcontentloaded' });
+    await dupA.getByText('420 XP', { exact: true }).waitFor({ timeout: 10000 });
+    await dupB.getByText('420 XP', { exact: true }).waitFor({ timeout: 10000 });
+    await ctxDupSyn.close();
 
     results.fix1AndFix2AndSalinity = {
       educatorPreviewXp: 120,
       salinityTestedGL: [0.04, 0.12, 0.24],
+      swappedSingleSentenceRejectedAfterReload: true,
       staleFirstSubmitAwardedXp: 0,
       finalAcceptedSharePct: 80,
       finalXpBothTabs: 420,
+      concurrentDuplicateSingleAward: true,
     };
-    await ctx.close();
 
     // =========================================================================
     // 3. Real keyboard-only E2E + 390x844 mobile layout overflow check
@@ -413,15 +474,15 @@ async function runTests() {
     await tabUntil(pageKbd, '(el) => el.id === "sync3-cite-A-plant-value"', null, 12);
     await pageKbd.keyboard.type('12.2');
     await tabUntil(pageKbd, '(el) => el.id === "sync3-cite-A-power-value"', null, 10);
-    await pageKbd.keyboard.type('2.0');
+    await pageKbd.keyboard.type('10.0');
     await tabUntil(pageKbd, '(el) => el.id === "sync3-cite-B-plant-value"', null, 12);
     await pageKbd.keyboard.type('48.8');
     await tabUntil(pageKbd, '(el) => el.id === "sync3-cite-B-power-value"', null, 10);
-    await pageKbd.keyboard.type('22.0');
+    await pageKbd.keyboard.type('30.0');
 
     await tabUntil(pageKbd, '(el) => el.id === "sync3-reasoning"', null, 10);
     await pageKbd.keyboard.type(
-      'Trial A (20%) hits 12.2 /min at 13.0 °C (2.0 kW external power), whereas Trial B (60%) reaches 48.8 /min at 23.0 °C and 22.0 kW external power with constant 0.12 g/L salinity.'
+      'Trial A (20%) hits 12.2 /min at 13.0 °C (10.0 kW external power), whereas Trial B (60%) reaches 48.8 /min at 23.0 °C and 30.0 kW external power with constant 0.12 g/L salinity.'
     );
 
     await tabUntil(pageKbd, '(el) => el.id === "sync3-submit-evidence"', null, 10);
@@ -528,7 +589,23 @@ async function runTests() {
     await pageLeg.locator('#sync3-submit-evidence').click();
     await dlgLeg.getByText(/Evidence accepted & crisis resolved! \(\+300 XP awarded, durably saved\)/i).waitFor({ timeout: 5000 });
     await pageLeg.getByText('420 XP', { exact: true }).waitFor({ timeout: 5000 });
+
+    // Also confirm historical SYN-C3-v1.1 accepted snapshot (420 XP, 22.0 kW) stays intact across reload
+    await pageLeg.evaluate((k) => {
+      const saved = JSON.parse(localStorage.getItem(k));
+      saved.acceptedCrisisEvidence['SYN-C3'].modelVersion = 'SYN-C3-v1.1';
+      saved.acceptedCrisisEvidence['SYN-C3'].trialB.modelVersion = 'SYN-C3-v1.1';
+      localStorage.setItem(k, JSON.stringify(saved));
+    }, STORAGE_V2);
+    await pageLeg.reload({ waitUntil: 'domcontentloaded' });
+    await pageLeg.getByText('420 XP', { exact: true }).waitFor({ timeout: 10000 });
+    await pageLeg.getByText(/1\/13 Crises/).waitFor({ timeout: 5000 });
+    const persistedV11 = await pageLeg.evaluate((k) => JSON.parse(localStorage.getItem(k)), STORAGE_V2);
+    assert.equal(persistedV11.xp, 420);
+    assert.equal(persistedV11.acceptedCrisisEvidence['SYN-C3'].modelVersion, 'SYN-C3-v1.1');
+    assert.equal(persistedV11.acceptedCrisisEvidence['SYN-C3'].trialB.readings.extDesalKw, 22.0);
     results.legacyV10DraftRecoveredAndScored = true;
+    results.historicalV11AcceptedPreserved = true;
     await ctxLegacy.close();
 
     assert.deepEqual(pageErrors, [], `Unexpected page errors: ${pageErrors.join('; ')}`);

@@ -12,41 +12,47 @@ import {
 } from '../types/science';
 import { computeB06Photosynthesis } from './scienceMath';
 
-export const SYN_C3_MODEL_VERSION = 'SYN-C3-v1.1';
-export const SUPPORTED_SYN_C3_MODEL_VERSIONS = ['SYN-C3-v1.0', 'SYN-C3-v1.1'] as const;
+export const SYN_C3_MODEL_VERSION = 'SYN-C3-v2.0';
+export const SUPPORTED_SYN_C3_MODEL_VERSIONS = ['SYN-C3-v1.0', 'SYN-C3-v1.1', 'SYN-C3-v2.0'] as const;
 
 /**
- * Documented Physical & Process Model Constants for SYN-C3 (`SYN-C3-v1.1`)
+ * Documented Physical & Process Model Constants for SYN-C3 (`SYN-C3-v2.0`)
  * ("Conservatory Desalination & Heat-Recovery Trade-Off"):
  *
  * 1. Gross vs Net Single-Stage Vacuum Distillation Thermal Balance (65.0 °C boil, 72 L/h = 0.0200 kg/s distillate):
  *    - Evaporative latent heat (water at 65 °C, h_fg = 2,345 kJ/kg): 0.0200 × 2345 = 46.90 kW.
- *    - Sensible feed heating (144 L/h brackish estuary water +8 °C -> +65 °C, ΔT = 57 K, cp = 4.184 kJ/(kg·K)):
- *      0.0400 × 4.184 × 57 = 9.53 kW.
- *    - Vacuum vessel thermal losses: 1.57 kW.
- *    - Total gross thermal duty: 46.90 + 9.53 + 1.57 = 58.00 kW.
- *    - Internal vapour-condenser heat recovery (condensing 72 L/h vapour back-warms incoming estuary feed,
- *      separate from CHP allocation): Q_condenser_rec = 16.00 kW.
+ *    - Sensible feed heating (144 L/h = 0.0400 kg/s brackish estuary feed, 8.0 °C -> 65.0 °C,
+ *      ΔT = 57.0 K, cp = 4.184 kJ/(kg·K)): 0.0400 × 4.184 × 57.0 = 9.54 kW.
+ *      Split into:
+ *        • Internal condenser feed preheater (8.0 °C -> 55.8 °C, 9.2 K pinch below 65.0 °C vapour): 8.00 kW.
+ *        • Evaporator final sensible trim (55.8 °C -> 65.0 °C): 1.54 kW (8.00 + 1.54 = 9.54 kW).
+ *    - Vacuum vessel & piping thermal losses: 1.56 kW.
+ *    - Total gross distiller duty: 46.90 + 9.54 + 1.56 = 58.00 kW.
+ *    - Condenser latent-heat partition (46.90 kW released when 72 L/h vapour condenses at 65.0 °C):
+ *        • Internal feed preheating (bounded by < 9.54 kW sensible limit): 8.00 kW.
+ *        • Heat rejected to estuary cooling-water loop: 46.90 - 8.00 = 38.90 kW.
  *    - Net external thermal duty supplied by CHP recovered heat + electric trim boiler:
- *      Q_DESAL_NET_KW = 58.00 - 16.00 = 42.00 kW.
+ *      Q_DESAL_NET_KW = 58.00 - 8.00 = 50.00 kW (= 1.54 trim + 46.90 latent + 1.56 losses >= 48.46 kW).
  *
  * 2. CHP Waste-Heat Allocation Balance (P05):
  *    - Total recovered CHP waste heat available: P_REC_AVAIL_KW = 50.0 kW.
  *    - Allocation: `recCanopyKw = 50.0 * (canopyHeatSharePct / 100)`.
- *    - Remaining CHP heat `recDesalAvailKw = 50.0 - recCanopyKw` offsets net distiller duty up to 42.0 kW
- *      (`recDesalUsedKw = min(42.0, recDesalAvailKw)`); surplus above 42.0 kW is vented (`recVentedKw`).
+ *    - Remaining CHP heat `recDesalAvailKw = 50.0 - recCanopyKw` offsets net distiller duty up to 50.0 kW
+ *      (`recDesalUsedKw = min(50.0, recDesalAvailKw)`); `recVentedKw = max(0, recDesalAvailKw - 50.0) = 0.0 kW`.
  *    - Exact CHP conservation: `recCanopyKw + recDesalUsedKw + recVentedKw === 50.0 kW`.
- *    - Electric trim boiler duty: `extDesalKw = 42.0 - recDesalUsedKw` (so `recDesalUsedKw + extDesalKw === 42.0 kW`,
- *      and total net + internal = 58.0 kW gross evaporator duty).
+ *    - Electric trim boiler duty: `extDesalKw = 50.0 - recDesalUsedKw` (so `recDesalUsedKw + extDesalKw === 50.0 kW`,
+ *      plus `8.00 kW` internal condenser feed preheat === `58.00 kW` gross still duty).
+ *    - Continuous substation balanced trim-boiler budget: `balancedMaxExtKw = 35.0 kW` (so 60% at 30.0 kW and
+ *      70% at 35.0 kW qualify as Balanced Allocation, while 80% Peak Crop requires 40.0 kW external trim).
  *    - Glasshouse energy balance (ambient `8.0 °C`, glazing conductance `UA = 2.0 kW/°C`):
  *      `canopyTempC = 8.0 + recCanopyKw / 2.0`.
  *
  * 3. Salt Separation Balance (C10):
  *    - 50% water recovery (144 L/h brackish estuary feed -> 72 L/h potable distillate + 72 L/h brine).
  *    - Non-volatile dissolved NaCl rejection efficiency: `ETA_SALT_REJECTION = 0.990`.
- *      `productSalinityGL = feedSalinityGL * (1 - 0.990)` (e.g., 0.12 g/L at 12 g/L feed, 0.24 g/L at 24 g/L feed).
+ *      `productSalinityGL = feedSalinityGL * (1 - 0.990)` (4 -> 0.04, 12 -> 0.12, 24 -> 0.24 g/L).
  *      `brineSalinityGL = 2 * feedSalinityGL - productSalinityGL` (exact salt mass conservation).
- *    - Scenario potable irrigation threshold: `productSalinityGL <= 0.50 g/L`.
+ *    - Scenario potable irrigation target: `productSalinityGL <= 0.50 g/L`.
  *
  * 4. Plant Response (B06):
  *    - Evaluates `computeB06Photosynthesis(lampDistCm, co2Pct, canopyTempC)` (max 60.0 O₂ bubbles/min ceiling at 28 °C).
@@ -58,18 +64,22 @@ export const SYN_C3_CONSTANTS = {
   recHeatAvailableKw: 50.0,
   ambientTempC: 8.0,
   canopyUaKwPerC: 2.0,
+  feedFlowLh: 144,
+  boilTempC: 65.0,
+  preheatOutTempC: 55.8,
   latentHeatKjPerKg: 2345,
   evapLatentKw: 46.9,
-  sensiblePreheatKw: 9.53,
-  vesselLossKw: 1.57,
+  sensiblePreheatKw: 9.54,
+  vesselLossKw: 1.56,
   grossDesalDutyKw: 58.0,
-  internalCondenserRecoveryKw: 16.0,
-  desalHeatDutyKw: 42.0,
+  internalCondenserRecoveryKw: 8.0,
+  condenserCoolingRejectKw: 38.9,
+  desalHeatDutyKw: 50.0,
   waterOutputLh: 72,
   saltRejectionFrac: 0.99,
   maxPotableSalinityGL: 0.5,
   minCropRatePerMin: 42.0,
-  balancedMaxExtKw: 28.0,
+  balancedMaxExtKw: 35.0,
 } as const;
 
 export const SYN_C3_DEFAULTS = {
@@ -103,6 +113,7 @@ export interface SynC3ComputedState {
   extDesalKw: number;
   grossDesalKw: number;
   internalCondenserKw: number;
+  condenserCoolingRejectKw: number;
   photosynthesisRate: number;
   limitingFactor: string;
   productSalinityGL: number;
@@ -157,6 +168,7 @@ export function computeSynC3State(params: Record<string, number>): SynC3Computed
     extDesalKw,
     grossDesalKw: SYN_C3_CONSTANTS.grossDesalDutyKw,
     internalCondenserKw: SYN_C3_CONSTANTS.internalCondenserRecoveryKw,
+    condenserCoolingRejectKw: SYN_C3_CONSTANTS.condenserCoolingRejectKw,
     photosynthesisRate: bio.bubbles,
     limitingFactor: bio.limitingFactor,
     productSalinityGL,
@@ -396,6 +408,7 @@ export function captureSynC3TrialSnapshot(
       extDesalKw: s.extDesalKw,
       grossDesalKw: s.grossDesalKw,
       internalCondenserKw: s.internalCondenserKw,
+      condenserCoolingRejectKw: s.condenserCoolingRejectKw,
       productSalinityGL: s.productSalinityGL,
       brineSalinityGL: s.brineSalinityGL,
       waterOutputLh: s.waterOutputLh,
@@ -411,22 +424,22 @@ export const SYN_C3_RECOMMENDATION_OPTIONS: {
   {
     id: 'balanced_60_70',
     label: 'Balanced Allocation (60%–70% canopy heat share)',
-    summary: 'Hits ≥ 42.0 bubbles/min crop output while keeping external desalination power ≤ 28.0 kW.',
+    summary: 'Hits ≥ 42.0 bubbles/min crop output while keeping external electric trim power ≤ 35.0 kW (30.0 kW at 60%, 35.0 kW at 70%).',
   },
   {
     id: 'peak_yield_80',
     label: 'Peak Crop Allocation (80% canopy heat share)',
-    summary: 'Reaches the 28.0 °C enzyme optimum for maximum yield when ≥ 32.0 kW external electric heat is available.',
+    summary: 'Reaches the 28.0 °C enzyme optimum for maximum yield when 40.0 kW high-load external electric heat is available.',
   },
   {
     id: 'desal_first_0_40',
     label: 'Desalination-First Allocation (0%–40% canopy share)',
-    summary: 'Minimises electric boiler power but chills canopy below the 42.0 bubbles/min harvest threshold.',
+    summary: 'Minimises electric boiler power (0.0–20.0 kW) but chills canopy below the 42.0 bubbles/min harvest threshold.',
   },
   {
     id: 'canopy_all_100',
     label: 'Full Canopy Diversion (100% canopy share)',
-    summary: 'Overshoots 28 °C optimum (33.0 °C, lowering rate) while forcing maximum 42.0 kW external boiler load.',
+    summary: 'Overshoots 28 °C optimum (33.0 °C, lowering rate) while forcing maximum 50.0 kW external boiler load.',
   },
 ];
 
@@ -516,20 +529,179 @@ function clauseMentionsNumber(clause: string, val: number): boolean {
   return false;
 }
 
+function normalizeProseUnit(rawUnit: string | undefined): SynC3CitationUnit | null {
+  if (!rawUnit) return null;
+  const u = rawUnit.toLowerCase().replace(/\s+/g, '');
+  if (u === '/min' || u === 'bubbles/min') return '/min';
+  if (u === '°c') return '°C';
+  if (u === 'kw') return 'kW';
+  if (u === 'g/l') return 'g/L';
+  return null;
+}
+
+function matchesSnapshotForUnit(
+  val: number,
+  unit: SynC3CitationUnit,
+  snap: SynC3TrialSnapshot,
+  other: SynC3TrialSnapshot,
+  ctx: string,
+  allowSystemConstants: boolean
+): boolean {
+  if (unit === '/min') {
+    if (Math.abs(val - snap.readings.photosynthesisRate) <= 0.05) return true;
+    if (
+      allowSystemConstants &&
+      (Math.abs(val - 42) <= 0.05 || Math.abs(val - 60) <= 0.05) &&
+      Math.abs(val - other.readings.photosynthesisRate) > 0.05 &&
+      /(?:target|threshold|minimum|min\b|ceiling|max\b|harvest|viable|plateau|limit|≥|>=)/i.test(ctx)
+    ) {
+      return true;
+    }
+    return false;
+  }
+
+  if (unit === '°C') {
+    if (Math.abs(val - snap.readings.canopyTempC) <= 0.05) return true;
+    if (!allowSystemConstants) return false;
+    if (
+      Math.abs(val - 8) <= 0.05 &&
+      Math.abs(val - other.readings.canopyTempC) > 0.05 &&
+      /(?:ambient|outside|feed|inlet)/i.test(ctx)
+    ) {
+      return true;
+    }
+    if (
+      Math.abs(val - 28) <= 0.05 &&
+      Math.abs(val - other.readings.canopyTempC) > 0.05 &&
+      /(?:opt|peak|enzyme|ceiling)/i.test(ctx)
+    ) {
+      return true;
+    }
+    if (
+      Math.abs(val - 35) <= 0.05 &&
+      Math.abs(val - other.readings.canopyTempC) > 0.05 &&
+      /(?:max|limit|cap|≤|<=)/i.test(ctx)
+    ) {
+      return true;
+    }
+    if (
+      (Math.abs(val - 55.8) <= 0.05 || Math.abs(val - 65) <= 0.05) &&
+      /(?:preheat|boil|still|vacuum|condens)/i.test(ctx)
+    ) {
+      return true;
+    }
+    return false;
+  }
+
+  if (unit === 'kW') {
+    if (Math.abs(val - snap.readings.extDesalKw) <= 0.05) return true;
+    const isOtherExt = Math.abs(val - other.readings.extDesalKw) <= 0.05;
+    const mentionsChpSplit = /\b(?:chp|split|recovered|canopy\s*heat|offset|desal\s*used|allocation)\b/i.test(
+      ctx
+    );
+    if (
+      (!isOtherExt || mentionsChpSplit) &&
+      (Math.abs(val - snap.readings.recCanopyKw) <= 0.05 ||
+        Math.abs(val - snap.readings.recDesalUsedKw) <= 0.05)
+    ) {
+      return true;
+    }
+    if (allowSystemConstants) {
+      const sysConstants =
+        snap.modelVersion === 'SYN-C3-v2.0'
+          ? [50, 58, 8, 38.9, 46.9, 9.54, 1.54, 1.56, 35]
+          : [50, 58, 16, 42, 46.9, 9.53, 1.57, 28, 32];
+      const matchesSys = sysConstants.some((c) => Math.abs(val - c) <= 0.05);
+      if (
+        matchesSys &&
+        !isOtherExt &&
+        /\b(?:chp|total|available|gross|net|condenser|preheat|cool|reject|latent|loss|limit|budget|max|split|recovery)\b/i.test(
+          ctx
+        )
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // 'g/L'
+  if (Math.abs(val - snap.readings.productSalinityGL) <= 0.005) return true;
+  if (
+    Math.abs(val - snap.settings.feedSalinityGL) <= 0.05 ||
+    Math.abs(val - snap.readings.brineSalinityGL) <= 0.05
+  ) {
+    return true;
+  }
+  if (
+    allowSystemConstants &&
+    Math.abs(val - 0.5) <= 0.01 &&
+    /(?:target|limit|threshold|below|under|irrigation|potable|≤|<=)/i.test(ctx)
+  ) {
+    return true;
+  }
+  return false;
+}
+
 /**
- * Detects swapped prose claims (e.g. assigning Trial B's 48.8 /min or 22.0 kW to "Trial A" and
- * Trial A's 12.2 /min or 2.0 kW to "Trial B").
+ *Splits multi-trial sentences at clause boundaries (including contrasting conjunctions such as
+ * `whereas` / `while` and new `Trial A/B` subject anchors) while keeping inline comparative
+ * prepositional references (`up from Trial A's baseline...`) inside the enclosing trial's span.
  */
-function checkProseClauseContradictions(
+function splitSentenceIntoTrialSpans(sentence: string): string[] {
+  const rawParts = sentence
+    .split(/,?\s*\b(?:whereas|while|whilst|but|and|vs\.?|versus)\b\s*(?=[^.;]*\btrial\s*[ab]\b)/i)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const out: string[] = [];
+  for (const part of rawParts) {
+    const anchors = Array.from(part.matchAll(/\btrial\s*([ab])\b/gi));
+    const splitPoints: number[] = [];
+    for (let i = 1; i < anchors.length; i++) {
+      const idx = anchors[i].index ?? 0;
+      const before = part.slice(Math.max(0, idx - 32), idx);
+      if (!/\b(?:from|than|with|to|of|against|for|in)\s*$/i.test(before)) {
+        splitPoints.push(idx);
+      }
+    }
+    if (splitPoints.length === 0) {
+      out.push(part);
+    } else {
+      let prev = 0;
+      for (const sp of splitPoints) {
+        const piece = part.slice(prev, sp).trim();
+        if (piece) out.push(piece);
+        prev = sp;
+      }
+      const tail = part.slice(prev).trim();
+      if (tail) out.push(tail);
+    }
+  }
+  return out;
+}
+
+const COMPARATIVE_PHRASE_RE =
+  /\b(?:(?:up|down|rising|risen|rose|increased|increasing|decreased|decreasing|fell|climbing|jumped|starting)\s+from|from\s+(?:the\s+|a\s+)?(?:cold\s+|low\s+|initial\s+)?baseline(?:\s+of)?|against\s+(?:the\s+|a\s+)?baseline(?:\s+of)?|compared\s+(?:with|to)(?:\s+a\s+baseline\s+of)?|rather\s+than|instead\s+of)\s+(?:(?:the\s+|a\s+)?(?:cold\s+|low\s+)?baseline\s+(?:of\s+)?|(?:trial\s*([ab])(?:'s)?\s*(?:cold\s+)?(?:baseline\s+(?:of\s+)?|reading\s+(?:of\s+)?|rate\s+(?:of\s+)?|at\s+|of\s+)?))?(\d+(?:\.\d+)?)\s*(bubbles\s*\/\s*min|\/min|°c|kw|g\/l|%)?(?:\s+(?:for|in)\s+trial\s*([ab]))?/gi;
+
+/**
+ * Deterministically grades every assessable scientific claim in prose against captured
+ * Trial A and Trial B snapshots:
+ * - Splits single-sentence swaps ("Trial A gives ..., whereas Trial B gives ...") cleanly
+ * - Validates and masks explicit baseline-reference phrases ("up from the baseline of 12.2 /min")
+ * - Checks attributed %, /min, °C, kW, and g/L claims against the bound trial's readings
+ */
+function validateProseTrialClaims(
   text: string,
   trialA: SynC3TrialSnapshot,
   trialB: SynC3TrialSnapshot
 ): { A: string[]; B: string[] } {
   const rowErrors = { A: [] as string[], B: [] as string[] };
-  const clauses = text
+  const sentences = text
     .split(/(?:[;\n]+|\.(?=\s|$))/)
     .map((s) => s.trim())
     .filter(Boolean);
+
   const exclusiveA = [
     trialA.readings.photosynthesisRate,
     trialA.readings.canopyTempC,
@@ -551,41 +723,138 @@ function checkProseClauseContradictions(
       Math.abs(v - trialA.readings.extDesalKw) > 0.25
   );
 
-  for (const clause of clauses) {
-    const hasA = /\btrial\s*a\b/i.test(clause);
-    const hasB = /\btrial\s*b\b/i.test(clause);
-    if (hasA && !hasB) {
-      const mShare = clause.match(/\btrial\s*a\b[^%]{0,24}?(?<![0-9.])(\d{1,3})\s*%/i);
-      if (mShare && Number(mShare[1]) !== trialA.settings.canopyHeatSharePct) {
-        rowErrors.A.push(
-          `Row A needs attention: prose assigns ${mShare[1]}% to Trial A, which is captured at ${trialA.settings.canopyHeatSharePct}%.`
+  for (const sentence of sentences) {
+    const spans = splitSentenceIntoTrialSpans(sentence);
+    for (const span of spans) {
+      const mTrial = span.match(/\btrial\s*([ab])\b/i);
+      let slot: 'A' | 'B' | null = mTrial ? (mTrial[1].toUpperCase() as 'A' | 'B') : null;
+
+      if (!slot) {
+        const shareMentions = Array.from(span.matchAll(/(?<![0-9.])(\d{1,3})\s*%/g)).map((m) =>
+          Number(m[1])
         );
+        const matchesA = shareMentions.includes(trialA.settings.canopyHeatSharePct);
+        const matchesB = shareMentions.includes(trialB.settings.canopyHeatSharePct);
+        if (matchesA && !matchesB) slot = 'A';
+        else if (matchesB && !matchesA) slot = 'B';
       }
-      for (const bVal of exclusiveB) {
-        if (clauseMentionsNumber(clause, bVal)) {
-          rowErrors.A.push(
-            `Row A needs attention: your written explanation attributes ${bVal.toFixed(1)} (a Trial B value) to Trial A.`
+
+      if (!slot) {
+        // Completely unanchored clause: reject any unit-tagged claim that matches neither trial nor system constants
+        for (const mUnit of span.matchAll(/(?<![0-9.])(\d+(?:\.\d+)?)\s*(bubbles\s*\/\s*min|\/min|°c|kw|g\/l)\b/gi)) {
+          const val = Number(mUnit[1]);
+          const unit = normalizeProseUnit(mUnit[2]);
+          if (!unit) continue;
+          const idx = mUnit.index ?? 0;
+          const ctx = span.slice(Math.max(0, idx - 35), idx + mUnit[0].length + 35);
+          const okA = matchesSnapshotForUnit(val, unit, trialA, trialB, ctx, true);
+          const okB = matchesSnapshotForUnit(val, unit, trialB, trialA, ctx, true);
+          if (!okA && !okB) {
+            rowErrors.A.push(
+              `Row A/B needs attention: written claim '${mUnit[1]} ${unit}' does not match either captured trial.`
+            );
+            break;
+          }
+        }
+        continue;
+      }
+
+      const snap = slot === 'A' ? trialA : trialB;
+      const other = slot === 'A' ? trialB : trialA;
+      const otherSlot: 'A' | 'B' = slot === 'A' ? 'B' : 'A';
+      const exclusiveOther = slot === 'A' ? exclusiveB : exclusiveA;
+
+      // 1. Validate & mask explicit comparative baseline phrases ("up from the baseline of 12.2 /min")
+      let directSpan = span.replace(
+        COMPARATIVE_PHRASE_RE,
+        (full, preTrial, rawNum, rawUnit, postTrial, offset) => {
+          const refSlot = (preTrial || postTrial || otherSlot).toUpperCase() as 'A' | 'B';
+          const refSnap = refSlot === 'A' ? trialA : trialB;
+          const refOther = refSlot === 'A' ? trialB : trialA;
+          const refVal = Number(rawNum);
+          const refUnit = normalizeProseUnit(rawUnit);
+          const ctx = span.slice(Math.max(0, offset - 25), offset + full.length + 25);
+
+          if (rawUnit && rawUnit.trim() === '%') {
+            if (Math.round(refVal) !== refSnap.settings.canopyHeatSharePct) {
+              rowErrors[slot].push(
+                `Row ${slot} needs attention: comparative baseline cites ${rawNum}% for Trial ${refSlot} (captured at ${refSnap.settings.canopyHeatSharePct}%).`
+              );
+            }
+          } else if (refUnit) {
+            if (!matchesSnapshotForUnit(refVal, refUnit, refSnap, refOther, ctx, true)) {
+              rowErrors[slot].push(
+                `Row ${slot} needs attention: comparative baseline cites ${rawNum} ${refUnit} for Trial ${refSlot}, which does not match Trial ${refSlot}'s captured readings.`
+              );
+            }
+          } else {
+            const validBare =
+              Math.abs(refVal - refSnap.readings.photosynthesisRate) <= 0.05 ||
+              Math.abs(refVal - refSnap.readings.canopyTempC) <= 0.05 ||
+              Math.abs(refVal - refSnap.readings.extDesalKw) <= 0.05 ||
+              Math.abs(refVal - refSnap.readings.productSalinityGL) <= 0.005;
+            if (!validBare) {
+              rowErrors[slot].push(
+                `Row ${slot} needs attention: comparative baseline cites '${rawNum}', which does not match Trial ${refSlot}.`
+              );
+            }
+          }
+          return ' '.repeat(full.length);
+        }
+      );
+
+      // Strip secondary comparative "X%–Y%" range descriptions (e.g. "60%-70%")
+      directSpan = directSpan.replace(/\b\d{1,3}\s*%\s*[–-]\s*\d{1,3}\s*%/g, (m) => ' '.repeat(m.length));
+
+      // 2. Validate percentage canopy heat share attributed directly to this Trial
+      for (const mShare of directSpan.matchAll(/(?<![0-9.])(\d{1,3})\s*%/g)) {
+        const share = Number(mShare[1]);
+        const idx = mShare.index ?? 0;
+        const ctx = directSpan.slice(Math.max(0, idx - 30), idx + mShare[0].length + 30);
+        if ((share === 99 || share === 1) && /(?:reject|salin|nacl|salt|feed|retention)/i.test(ctx)) {
+          continue;
+        }
+        if (share !== snap.settings.canopyHeatSharePct) {
+          rowErrors[slot].push(
+            `Row ${slot} needs attention: prose assigns ${share}% to Trial ${slot}, which is captured at ${snap.settings.canopyHeatSharePct}%.`
           );
           break;
         }
       }
-    } else if (hasB && !hasA) {
-      const mShare = clause.match(/\btrial\s*b\b[^%]{0,24}?(?<![0-9.])(\d{1,3})\s*%/i);
-      if (mShare && Number(mShare[1]) !== trialB.settings.canopyHeatSharePct) {
-        rowErrors.B.push(
-          `Row B needs attention: prose assigns ${mShare[1]}% to Trial B, which is captured at ${trialB.settings.canopyHeatSharePct}%.`
-        );
-      }
-      for (const aVal of exclusiveA) {
-        if (clauseMentionsNumber(clause, aVal)) {
-          rowErrors.B.push(
-            `Row B needs attention: your written explanation attributes ${aVal.toFixed(1)} (a Trial A value) to Trial B.`
+
+      // 3. Validate every unit-tagged metric value attributed directly to this Trial
+      let unitFlagged = false;
+      for (const mUnit of directSpan.matchAll(/(?<![0-9.])(\d+(?:\.\d+)?)\s*(bubbles\s*\/\s*min|\/min|°c|kw|g\/l)\b/gi)) {
+        const val = Number(mUnit[1]);
+        const unit = normalizeProseUnit(mUnit[2]);
+        if (!unit) continue;
+        const idx = mUnit.index ?? 0;
+        const ctx = directSpan.slice(Math.max(0, idx - 35), idx + mUnit[0].length + 35);
+        if (!matchesSnapshotForUnit(val, unit, snap, other, ctx, true)) {
+          rowErrors[slot].push(
+            `Row ${slot} needs attention: your written explanation attributes ${mUnit[1]} ${unit} to Trial ${slot}, which is inconsistent with Trial ${slot}'s captured readings (${snap.readings.photosynthesisRate.toFixed(
+              1
+            )} /min, ${snap.readings.canopyTempC.toFixed(1)} °C, ${snap.readings.extDesalKw.toFixed(1)} kW).`
           );
+          unitFlagged = true;
           break;
+        }
+      }
+
+      // 4. Catch unit-less swapped decimals matching the other trial's exclusive readings
+      if (!unitFlagged) {
+        for (const otherVal of exclusiveOther) {
+          if (clauseMentionsNumber(directSpan, otherVal)) {
+            rowErrors[slot].push(
+              `Row ${slot} needs attention: your written explanation attributes ${otherVal.toFixed(1)} (a Trial ${otherSlot} value) to Trial ${slot}.`
+            );
+            break;
+          }
         }
       }
     }
   }
+
   return rowErrors;
 }
 
@@ -626,7 +895,8 @@ function validateSingleBoundCitation(
     return `Row ${slot} needs attention: ${meta.label} requires unit '${meta.unit}', not '${cit.unit || 'missing'}'.`;
   }
   const actual = snapshot.readings[cit.metric];
-  if (Math.abs(parsed - actual) > 0.05) {
+  const tol = cit.metric === 'productSalinityGL' ? 0.005 : 0.05;
+  if (Math.abs(parsed - actual) > tol) {
     return `Row ${slot} needs attention: ${meta.label} in Trial ${slot} (rev #${snapshot.revision}, ${snapshot.settings.canopyHeatSharePct}%) is ${actual.toFixed(
       meta.decimals
     )} ${meta.unit}, not ${trimmed} ${cit.unit}.`;
@@ -670,21 +940,24 @@ export function validateSynC3Submission(input: SynC3SubmissionInput): SynC3Submi
     );
   } else if (input.recommendationId === 'canopy_all_100') {
     errors.push(
-      'Recommendation rejected by physical constraints: 100% canopy diversion pushes temperature above the 28 °C enzyme optimum (to 33.0 °C) while driving external electric boiler duty to its maximum 42.0 kW.'
+      'Recommendation rejected by physical constraints: 100% canopy diversion pushes temperature above the 28 °C enzyme optimum (to 33.0 °C) while driving external electric boiler duty to its maximum 50.0 kW.'
     );
   } else if (trialA && trialB) {
     if (input.recommendationId === 'balanced_60_70') {
-      const hasBalancedTrial = [trialA, trialB].some(
-        (t) =>
+      const hasBalancedTrial = [trialA, trialB].some((t) => {
+        const limitKw =
+          t.modelVersion === SYN_C3_MODEL_VERSION ? SYN_C3_CONSTANTS.balancedMaxExtKw : 28.0;
+        return (
           t.settings.canopyHeatSharePct >= 60 &&
           t.settings.canopyHeatSharePct <= 70 &&
           t.readings.photosynthesisRate >= SYN_C3_CONSTANTS.minCropRatePerMin &&
-          t.readings.extDesalKw <= SYN_C3_CONSTANTS.balancedMaxExtKw &&
+          t.readings.extDesalKw <= limitKw &&
           t.readings.productSalinityGL <= SYN_C3_CONSTANTS.maxPotableSalinityGL
-      );
+        );
+      });
       if (!hasBalancedTrial) {
         errors.push(
-          'To recommend Balanced Allocation (60%–70%), capture at least one trial in 60%–70% achieving ≥ 42.0 bubbles/min with external desalination power ≤ 28.0 kW.'
+          'To recommend Balanced Allocation (60%–70%), capture at least one trial in 60%–70% achieving ≥ 42.0 bubbles/min with external electric trim power ≤ 35.0 kW.'
         );
       }
     } else if (input.recommendationId === 'peak_yield_80') {
@@ -696,7 +969,7 @@ export function validateSynC3Submission(input: SynC3SubmissionInput): SynC3Submi
       );
       if (!hasPeakTrial) {
         errors.push(
-          'To recommend Peak Crop Allocation (80%), capture an 80% canopy-share trial showing the 28.0 °C peak yield alongside its 32.0 kW external power trade-off.'
+          'To recommend Peak Crop Allocation (80%), capture an 80% canopy-share trial showing the 28.0 °C peak yield alongside its 40.0 kW external power trade-off.'
         );
       }
     }
@@ -743,7 +1016,7 @@ export function validateSynC3Submission(input: SynC3SubmissionInput): SynC3Submi
       );
     }
     if (trialA && trialB) {
-      const proseContradictions = checkProseClauseContradictions(text, trialA, trialB);
+      const proseContradictions = validateProseTrialClaims(text, trialA, trialB);
       rowErrors.A.push(...proseContradictions.A);
       rowErrors.B.push(...proseContradictions.B);
     }
