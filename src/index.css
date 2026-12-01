@@ -50,6 +50,20 @@ input[type="range"].sci-slider {
   outline: none;
 }
 
+input[type="range"].sci-slider:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 4px;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
+}
+
 input[type="range"].sci-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;

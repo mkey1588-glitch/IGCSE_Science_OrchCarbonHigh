@@ -16,6 +16,7 @@ export interface NearbyPrompt {
 }
 
 interface OverworldCanvasProps {
+  initialDistrict: DistrictId;
   paused: boolean;
   timeOfDay: TimeOfDay;
   completedModules: string[];
@@ -40,6 +41,7 @@ function getPromenadeSpawnForDistrict(id: DistrictId): { pos: THREE.Vector3; yaw
 }
 
 export const OverworldCanvas: React.FC<OverworldCanvasProps> = ({
+  initialDistrict,
   paused,
   timeOfDay,
   completedModules,
@@ -64,19 +66,22 @@ export const OverworldCanvas: React.FC<OverworldCanvasProps> = ({
   const callbacksRef = useRef({ onDistrictChange, onNearbyChange, onSelectBeacon });
   callbacksRef.current = { onDistrictChange, onNearbyChange, onSelectBeacon };
 
-  const initialSpawn = getPromenadeSpawnForDistrict('kitchen');
+  const initialSpawn = getPromenadeSpawnForDistrict(initialDistrict);
   const playerTargetRef = useRef<THREE.Vector3 | null>(null);
   const playerPosRef = useRef<THREE.Vector3>(initialSpawn.pos);
   const yawOverrideRef = useRef<number | null>(initialSpawn.yaw);
+  const currentDistrictRef = useRef<DistrictId>(initialDistrict);
   const scannerWaveRef = useRef<{ active: boolean; radius: number }>({ active: false, radius: 0 });
 
-  // Handle Fast Travel Teleport
+  // Handle Fast Travel Teleport (tab-local avatar movement)
   useEffect(() => {
     if (!teleportDistrictSignal) return;
     const spawn = getPromenadeSpawnForDistrict(teleportDistrictSignal.id);
     playerPosRef.current.copy(spawn.pos);
     yawOverrideRef.current = spawn.yaw;
     playerTargetRef.current = null;
+    currentDistrictRef.current = teleportDistrictSignal.id;
+    containerRef.current?.setAttribute('data-avatar-district', teleportDistrictSignal.id);
   }, [teleportDistrictSignal]);
 
   // Handle Field Scanner Pulse
@@ -271,7 +276,8 @@ export const OverworldCanvas: React.FC<OverworldCanvasProps> = ({
     let lastTime = performance.now();
     let elapsed = 0;
     let lastNearestKey = '';
-    let lastDistrict: DistrictId = 'kitchen';
+    let lastDistrict: DistrictId = currentDistrictRef.current;
+    container.setAttribute('data-avatar-district', lastDistrict);
 
     const animate = (now: number) => {
       rafId = requestAnimationFrame(animate);
@@ -436,6 +442,8 @@ export const OverworldCanvas: React.FC<OverworldCanvasProps> = ({
       }
       if (closestDist !== lastDistrict) {
         lastDistrict = closestDist;
+        currentDistrictRef.current = closestDist;
+        container.setAttribute('data-avatar-district', closestDist);
         callbacksRef.current.onDistrictChange(closestDist);
       }
 
@@ -464,5 +472,11 @@ export const OverworldCanvas: React.FC<OverworldCanvasProps> = ({
     };
   }, []);
 
-  return <div ref={containerRef} className="fixed inset-0 w-full h-full cursor-grab active:cursor-grabbing" />;
+  return (
+    <div
+      ref={containerRef}
+      data-avatar-district={initialDistrict}
+      className="fixed inset-0 w-full h-full cursor-grab active:cursor-grabbing"
+    />
+  );
 };

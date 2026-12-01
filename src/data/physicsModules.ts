@@ -237,7 +237,7 @@ export const PHYSICS_MODULES: ScienceModule[] = [
   },
   {
     id: 'P04',
-    code: 'IGCSE Phys 0625-02A',
+    code: 'IGCSE Phys 0625-02A · 0654 P2',
     discipline: 'physics',
     districtId: 'kitchen',
     title: 'Kinetic Particle Model & Gas Laws',
@@ -250,13 +250,14 @@ export const PHYSICS_MODULES: ScienceModule[] = [
       'Compress the piston volume and calibrate Kelvin temperature so the gas cylinder reaches 300–360 kPa safely without exceeding the 400 kPa burst valve.',
     keyEquations: [
       'T(K) = θ(°C) + 273   (Absolute zero = −273 °C = 0 K)',
-      'Boyle’s Law (const T): p₁V₁ = p₂V₂',
+      'Boyle’s Law (Supplement, const T): p₁V₁ = p₂V₂',
     ],
+    syllabusMappingNote: 'Verified against Cambridge IGCSE Physics 0625 (2026–2028) 2.1 & Co-ordinated Sciences 0654 (2025–2027) P2.1.',
     objectives: [
-      { code: '2.1.1–2.1.2', tier: 'Core', text: 'Relate gas pressure to particle collisions with container walls and explain Brownian motion of smoke/pollen particles.' },
-      { code: '2.1.2.4', tier: 'Extended', text: 'Explain why evaporation causes cooling as the most energetic molecules escape from the liquid surface.' },
-      { code: '2.1.3', tier: 'Core', text: 'Define absolute zero (−273 °C = 0 K) as the temperature where particles have minimum kinetic energy, and convert between °C and K.' },
-      { code: '2.1.3.4', tier: 'Extended', text: 'Apply Boyle’s Law (p₁V₁ = p₂V₂ at constant temperature) and explain pressure changes at constant volume.' },
+      { code: '2.1.1–2.1.2a', syllabusRef: '0625 (2026–2028) 2.1 · 0654 (2025–2027) P2.1', tier: 'Core', text: 'Relate gas pressure to particle collisions with container walls and explain Brownian motion of microscopic particles struck by fast gas molecules.' },
+      { code: '2.1.2b', syllabusRef: '0625 (2026–2028) 2.1 · 0654 (2025–2027) P2.1', tier: 'Extended', text: 'Explain why evaporation causes cooling as the most energetic molecules escape from the liquid surface.' },
+      { code: '2.1.3a', syllabusRef: '0625 (2026–2028) 2.1 · 0654 (2025–2027) P2.1', tier: 'Core', text: 'Define absolute zero (−273 °C = 0 K) as the temperature where particles have least kinetic energy, and convert between °C and K.' },
+      { code: '2.1.3b', syllabusRef: '0625 (2026–2028) 2.1 · 0654 (2025–2027) P2.1', tier: 'Extended', text: 'Apply Boyle’s Law (p₁V₁ = p₂V₂ at constant temperature) and explain pressure changes at constant volume.' },
     ],
     keyFacts: [
       'Absolute zero is −273 °C (0 K); particles have zero kinetic energy (minimum internal energy) and exert zero gas pressure. Convert via T(K) = θ(°C) + 273.',
@@ -319,7 +320,7 @@ export const PHYSICS_MODULES: ScienceModule[] = [
   },
   {
     id: 'P05',
-    code: 'IGCSE Phys 0625-02B',
+    code: 'IGCSE Phys 0625-02B · 0654 P2',
     discipline: 'physics',
     districtId: 'kitchen',
     title: 'Thermal Properties & Heat Transfer',
@@ -331,14 +332,15 @@ export const PHYSICS_MODULES: ScienceModule[] = [
     questBrief:
       'Eliminate conduction/convection air gaps and select a shiny silvered interior wall with high-specific-heat water to cut cooling heat loss below 8 W.',
     keyEquations: [
-      'ΔE = m c ΔT   (Specific heat capacity c_water = 4200 J/kg°C)',
+      'ΔE = m c ΔT   (Specific heat capacity c_water = 4200 J/kg°C · Supplement 0625 2.2.2)',
       'Conduction (solids), Convection (fluids), Radiation (IR waves)',
     ],
+    syllabusMappingNote: 'Verified against Cambridge IGCSE Physics 0625 (2026–2028) 2.2–2.3 & Co-ordinated Sciences 0654 (2025–2027) P2.2–P2.3.',
     objectives: [
-      { code: '2.2.1', tier: 'Core', text: 'Explain thermal expansion of solids, liquids and gases in terms of particle motion/spacing and describe everyday applications such as expansion gaps and bimetallic strips.' },
-      { code: '2.2.2', tier: 'Extended', text: 'Define specific heat capacity and calculate thermal energy transfer using ΔE = mcΔT.' },
-      { code: '2.3.1–2.3.3', tier: 'Core', text: 'Explain conduction via lattice vibrations and delocalised electrons in metals, convection via density currents in fluids, and infrared radiation across a vacuum.' },
-      { code: '2.3.4', tier: 'Core', text: 'Compare matte black vs shiny silver surfaces as emitters, absorbers and reflectors of infrared radiation.' },
+      { code: '2.2.1', syllabusRef: '0625 (2026–2028) 2.2 · 0654 (2025–2027) P2.2', tier: 'Core', text: 'Explain thermal expansion of solids, liquids and gases and everyday applications/precautions (expansion gaps, bimetallic strips).' },
+      { code: '2.2.2', syllabusRef: '0625 (2026–2028) 2.2 · 0654 (2025–2027) P2.2', tier: 'Extended', text: 'Define specific heat capacity and calculate thermal energy transfer using ΔE = mcΔT.' },
+      { code: '2.3.1a', syllabusRef: '0625 (2026–2028) 2.3 · 0654 (2025–2027) P2.3', tier: 'Core', text: 'Describe experiments comparing thermal conductors vs insulators, convection density currents in fluids, and matte black vs shiny silver infrared emitters/absorbers/reflectors.' },
+      { code: '2.3.1b', syllabusRef: '0625 (2026–2028) 2.3 · 0654 (2025–2027) P2.3', tier: 'Extended', text: 'Explain thermal conduction in metals in terms of atomic lattice vibrations and mobile delocalised electrons.' },
     ],
     keyFacts: [
       'On heating at constant pressure, gases expand much more than liquids, which expand more than solids; railway tracks and bridges use expansion gaps to prevent buckling.',

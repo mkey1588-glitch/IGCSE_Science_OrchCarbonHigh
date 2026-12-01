@@ -195,11 +195,12 @@ export function buildAtomicCrystalChemScene(
       group,
       updateParams(next) { params = { ...next }; },
       tick(_dt, elapsed, sim) {
-        const ph = Number(sim.visualState.ph ?? 2);
-        if (ph < 6.4) flask.liquidMat.color.setHex(0xe2e8f0);
-        else if (ph <= 7.6) flask.liquidMat.color.setHex(0xf9a8d4);
+        const ph = Number(sim.visualState.ph ?? 1.0);
+        // Phenolphthalein stays colourless below pH 8.20 (including pH 7.00 equivalence)
+        if (ph < 8.2) flask.liquidMat.color.setHex(0xe2e8f0);
+        else if (ph <= 10.0) flask.liquidMat.color.setHex(0xf9a8d4);
         else flask.liquidMat.color.setHex(0xdb2777);
-        const vol = params.naohVol ?? 5;
+        const vol = Number(sim.visualState.vol ?? params.naohVol ?? 5);
         burette.meniscus.scale.y = Math.max(0.15, 1.0 - vol / 60);
         burette.valveHandle.rotation.z = Math.sin(elapsed * 2) * 0.15;
         const t = (elapsed * 1.8) % 1;

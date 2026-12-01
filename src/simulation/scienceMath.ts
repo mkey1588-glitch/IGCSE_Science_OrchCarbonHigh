@@ -11,6 +11,83 @@ function num(params: Record<string, number>, key: string, fallback = 0): number 
   return Number.isFinite(val) ? val : fallback;
 }
 
+const B06_CANOPY_MAX_RATE = 60;
+
+/**
+ * Single shared photosynthesis rate model used identically by B06 live telemetry,
+ * graph sweep points, and the graph marker.
+ * Canopy/apparatus output saturates at B06_CANOPY_MAX_RATE = 60.0 O₂ bubbles/min.
+ */
+export function computeB06Photosynthesis(
+  distCm: number,
+  co2Pct: number,
+  tempC: number
+) {
+  const lightFlux = Math.pow(20 / Math.max(1, distCm), 2) * 35;
+  const co2Capacity = (co2Pct / 0.14) * 58;
+  const tempFactor = tempC > 38 ? 0.25 : Math.exp(-Math.pow((tempC - 28) / 12, 2));
+  const substrateCeiling = Math.min(lightFlux, co2Capacity, B06_CANOPY_MAX_RATE);
+  const bubbles = round(clamp(substrateCeiling * tempFactor, 1, B06_CANOPY_MAX_RATE), 1);
+
+  const substrateAtCeiling = lightFlux >= B06_CANOPY_MAX_RATE && co2Capacity >= B06_CANOPY_MAX_RATE;
+  const lightLimiting = lightFlux < co2Capacity && lightFlux < B06_CANOPY_MAX_RATE;
+  const atOptimalTemp = Math.abs(tempC - 28) < 0.05;
+  const atModelCeiling = substrateAtCeiling && atOptimalTemp && bubbles >= 59.95;
+
+  let limitingFactor: string;
+  if (tempC > 35) {
+    limitingFactor = 'High Temp (>35 °C Denaturing)';
+  } else if (atModelCeiling) {
+    limitingFactor = 'Model Saturated (60.0 /min ceiling)';
+  } else if (substrateAtCeiling && tempC < 28) {
+    limitingFactor = `Temperature (${tempC} °C < 28 °C opt.)`;
+  } else if (substrateAtCeiling && tempC > 28) {
+    limitingFactor = `Temperature (${tempC} °C > 28 °C opt.)`;
+  } else if (!atOptimalTemp) {
+    limitingFactor = lightLimiting ? `Light (1/d²) & Temp (${tempC} °C)` : `CO₂ & Temp (${tempC} °C)`;
+  } else if (lightLimiting) {
+    limitingFactor = 'Light Intensity (1/d²)';
+  } else {
+    limitingFactor = 'CO₂ Concentration';
+  }
+
+  return {
+    bubbles,
+    lightFlux,
+    co2Capacity,
+    tempFactor,
+    substrateAtCeiling,
+    atModelCeiling,
+    atOptimalTemp,
+    limitingFactor,
+  };
+}
+
+/**
+ * Ideal 25 °C strong-acid (25.0 cm³ HCl) / strong-base (0.10 mol/dm³ NaOH) titration model:
+ * - Complete dissociation of HCl and NaOH, unit activity coefficients (γ = 1)
+ * - Additive solution volumes V_total = (25.0 + V_NaOH) / 1000 dm³
+ * - Auto-ionisation constant Kw = 1.0 × 10⁻¹⁴ mol²/dm⁶ at 25 °C
+ */
+export function calculateC07TitrationPh(naohAddedCm3: number, acidMolarity: number): number {
+  const molH = acidMolarity * 0.025;
+  const molOH = 0.10 * (naohAddedCm3 / 1000);
+  const totalVolDm3 = (25.0 + naohAddedCm3) / 1000;
+  const excessDelta = (molH - molOH) / totalVolDm3;
+
+  if (Math.abs(excessDelta) < 1e-12) {
+    return 7.0;
+  }
+  const kw = 1e-14;
+  if (excessDelta > 0) {
+    const hConc = 0.5 * (excessDelta + Math.sqrt(excessDelta * excessDelta + 4 * kw));
+    return round(-Math.log10(hConc), 2);
+  }
+  const ohDelta = -excessDelta;
+  const ohConc = 0.5 * (ohDelta + Math.sqrt(ohDelta * ohDelta + 4 * kw));
+  return round(14 + Math.log10(ohConc), 2);
+}
+
 export function evaluateModuleSimulation(
   moduleId: string,
   params: Record<string, number>
@@ -199,22 +276,36 @@ export function evaluateModuleSimulation(
       const dist = num(params, 'lampDistCm', 50);
       const co2 = num(params, 'co2Pct', 0.04);
       const temp = num(params, 'tempC', 16);
-      const lightI = clamp(Math.pow(20 / dist, 2) * 35, 1, 100);
-      const co2Cap = clamp((co2 / 0.14) * 58, 5, 62);
-      const tempFactor = temp > 38 ? 0.25 : Math.exp(-Math.pow((temp - 28) / 12, 2));
-      const bubbles = clamp(Math.min(lightI, co2Cap) * tempFactor, 1, 60);
-      const goalMet = bubbles >= 42 && temp <= 35;
-      const pts = Array.from({ length: 11 }, (_, i) => {
-        const d = 10 + i * 5;
-        const li = clamp(Math.pow(20 / d, 2) * 35, 1, 100);
-        return { x: d, y: round(Math.min(li, co2Cap) * tempFactor, 1) };
-      });
-      const limiting = lightI < co2Cap ? 'Light Intensity (1/d²)' : temp < 22 || temp > 35 ? 'Temperature' : 'CO₂ Concentration';
+      const state = computeB06Photosynthesis(dist, co2, temp);
+      const goalMet = state.bubbles >= 42 && temp <= 35;
+
+      const sampleDistances = Array.from(
+        new Set([10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, dist].map((d) => round(clamp(d, 10, 60), 1)))
+      ).sort((a, b) => a - b);
+
+      const pts = sampleDistances.map((d) => ({
+        x: d,
+        y: computeB06Photosynthesis(d, co2, temp).bubbles,
+      }));
+
+      const rateText = state.bubbles.toFixed(1);
+      const tempPct = Math.round(state.tempFactor * 100);
+      let scientificFeedback: string;
+      if (state.atModelCeiling) {
+        scientificFeedback = `Mission target met (${rateText} /min ≥ 42.0 /min at optimal 28 °C). Achieved rate hits the 60.0 O₂ bubbles/min model ceiling — light, CO₂, and enzyme temperature are all at peak capacity.`;
+      } else if (goalMet && state.substrateAtCeiling && !state.atOptimalTemp) {
+        scientificFeedback = `Mission target met (${rateText} /min ≥ 42.0 /min at ${temp} °C), below the 60.0 /min model ceiling: light and CO₂ reach the 60.0 /min substrate cap, while ${temp < 28 ? 'cooler' : 'above-optimum'} ${temp} °C temperature holds leaf enzymes at ${tempPct}% of their 28 °C optimum (60.0 /min is reached at 28 °C).`;
+      } else if (goalMet) {
+        scientificFeedback = `Mission target met (${rateText} /min ≥ 42.0 /min at ${temp} °C), remaining below the 60.0 /min model ceiling due to ${state.limitingFactor}${!state.atOptimalTemp ? ` (enzyme activity ${tempPct}% of 28 °C peak)` : ''}.`;
+      } else {
+        scientificFeedback = `Mission unmet (${rateText} /min; need ≥ 42.0 /min at ≤ 35 °C, model ceiling 60.0 /min). Active constraint: ${state.limitingFactor}${!state.atOptimalTemp ? ` (enzyme activity ${tempPct}% of 28 °C peak)` : ''}.`;
+      }
+
       return {
         metrics: [
-          { label: 'O₂ Bubble Rate', value: `${round(bubbles, 1)} /min`, highlight: bubbles >= 42 },
-          { label: 'Limiting Factor', value: goalMet ? 'All Balanced ✓' : limiting },
-          { label: 'Light Flux', value: `${round(lightI, 0)} rel.` },
+          { label: 'O₂ Bubble Rate', value: `${rateText} /min`, highlight: goalMet },
+          { label: 'Limiting Factor', value: state.limitingFactor, highlight: state.atModelCeiling && goalMet },
+          { label: 'Light Flux (1/d²)', value: `${round(clamp(state.lightFlux, 1, 140), 0)} rel.` },
         ],
         graph: {
           title: 'Photosynthesis Rate vs Lamp Distance (1/d²)',
@@ -222,14 +313,12 @@ export function evaluateModuleSimulation(
           yLabel: 'O₂ Bubbles / min',
           points: pts,
           markerX: dist,
-          markerY: round(bubbles, 1),
+          markerY: state.bubbles,
         },
         goalMet,
-        goalProgress: round(clamp((bubbles / 42) * 100, 0, 100), 0),
-        scientificFeedback: goalMet
-          ? 'Strong irradiance, enriched CO₂, and optimal enzyme warmth drive 42+ O₂ bubbles/min!'
-          : `Currently limited by ${limiting}. Move lamp ≤ 15 cm, raise CO₂ ≥ 0.12%, and hold temp 26–32 °C.`,
-        visualState: { lampDistCm: dist, bubbles, temp },
+        goalProgress: round(clamp((state.bubbles / 42) * 100, 0, 100), 0),
+        scientificFeedback,
+        visualState: { lampDistCm: dist, bubbles: state.bubbles, temp, saturated: state.atModelCeiling },
       };
     }
 
@@ -967,38 +1056,87 @@ export function evaluateModuleSimulation(
     }
 
     case 'C07': {
-      const vol = num(params, 'naohVol', 5.0);
+      const coarseVol = num(params, 'naohVol', 5.0);
+      const fineDrop = num(params, 'fineDropCm3', 0.0);
+      const totalVol = round(coarseVol + fineDrop, 2);
       const acidM = num(params, 'acidStrength', 0.10);
-      const eqVol = (25 * acidM) / 0.10;
-      const diff = vol - eqVol;
-      const ph = diff === 0 ? 7.0 : diff < 0 ? clamp(1.0 + 5.8 * Math.exp(diff / 2.2), 1, 6.9) : clamp(13.0 - 5.8 * Math.exp(-diff / 2.2), 7.1, 13);
-      const goalMet = ph >= 6.5 && ph <= 7.5;
-      const pts = Array.from({ length: 21 }, (_, i) => {
-        const v = i * 2.5;
-        const d = v - eqVol;
-        const p = d === 0 ? 7.0 : d < 0 ? clamp(1.0 + 5.8 * Math.exp(d / 2.2), 1, 6.9) : clamp(13.0 - 5.8 * Math.exp(-d / 2.2), 7.1, 13);
-        return { x: v, y: round(p, 2) };
-      });
+      const eqVol = round((25.0 * acidM) / 0.10, 2);
+      const ph = calculateC07TitrationPh(totalVol, acidM);
+      const atEquivalence = Math.abs(totalVol - eqVol) < 0.005;
+      // Phenolphthalein indicator is colourless below pH 8.20 (including pH 7.00 equivalence),
+      // pale pink across its transition band pH 8.20–10.00, and deep magenta above pH 10.00.
+      const goalMet = ph >= 8.20 && ph <= 10.00;
+      const indicatorLabel =
+        ph < 8.20
+          ? atEquivalence
+            ? 'Colourless (pH 7.00 Eq.)'
+            : 'Colourless (Acidic)'
+          : ph <= 10.00
+          ? 'Pale Pink Endpoint ✓'
+          : 'Deep Magenta (Overshot)';
+
+      const rawCurveVolumes = [
+        ...Array.from({ length: 21 }, (_, i) => round(i * 2.5, 2)),
+        eqVol - 1.0,
+        eqVol - 0.5,
+        eqVol - 0.1,
+        eqVol - 0.02,
+        eqVol,
+        eqVol + 0.02,
+        eqVol + 0.04,
+        eqVol + 0.1,
+        eqVol + 0.5,
+        eqVol + 1.0,
+        totalVol,
+      ];
+      const curveVolumes = Array.from(
+        new Set(rawCurveVolumes.filter((v) => v >= 0 && v <= 50.1).map((v) => round(v, 2)))
+      ).sort((a, b) => a - b);
+
+      const pts = curveVolumes.map((v) => ({
+        x: v,
+        y: calculateC07TitrationPh(v, acidM),
+      }));
+
+      let scientificFeedback: string;
+      if (goalMet) {
+        scientificFeedback = `Pale-pink phenolphthalein endpoint reached at ${totalVol.toFixed(2)} cm³ (pH ${ph.toFixed(2)}), +${(totalVol - eqVol).toFixed(2)} cm³ past the colourless pH 7.00 equivalence point (${eqVol.toFixed(1)} cm³).`;
+      } else if (atEquivalence) {
+        scientificFeedback = `Stoichiometric equivalence reached at ${eqVol.toFixed(1)} cm³ (n(H⁺) = n(OH⁻), pH 7.00) — phenolphthalein stays colourless here. Add +0.02–0.04 cm³ via the Fine Dropwise Stopcock for the pale-pink endpoint (pH 8.20–10.00).`;
+      } else if (ph < 8.20) {
+        scientificFeedback = `Acid in excess (pH ${ph.toFixed(2)}, colourless). Ideal H⁺/OH⁻ equivalence is ${eqVol.toFixed(1)} cm³ (pH 7.00); phenolphthalein turns pale pink at ${(eqVol + 0.02).toFixed(2)}–${(eqVol + 0.04).toFixed(2)} cm³.`;
+      } else {
+        scientificFeedback = `Overshot past pH 10.00 (pH ${ph.toFixed(2)}, deep magenta). Back off to ${eqVol.toFixed(1)} cm³ + 0.02–0.04 cm³ fine stopcock addition for a sharp pale-pink endpoint.`;
+      }
+
+      const progress = goalMet
+        ? 100
+        : atEquivalence
+        ? 92
+        : ph < 8.20
+        ? clamp(Math.round((totalVol / Math.max(1, eqVol)) * 88), 5, 90)
+        : clamp(Math.round(90 - (ph - 10.0) * 18), 15, 88);
+
       return {
         metrics: [
-          { label: 'Flask pH', value: `${round(ph, 2)}`, highlight: goalMet },
-          { label: 'Equivalence Point', value: `${round(eqVol, 1)} cm³ NaOH` },
-          { label: 'Indicator Colour', value: ph < 6.5 ? 'Colourless (Acidic)' : ph <= 7.5 ? 'Pale Pink Endpoint ✓' : 'Deep Magenta (Excess OH⁻)', highlight: goalMet },
+          { label: 'Flask pH', value: ph.toFixed(2), highlight: goalMet },
+          { label: 'Stoich. Equivalence', value: `${eqVol.toFixed(1)} cm³ (pH 7.00)` },
+          { label: 'Phenolphthalein', value: indicatorLabel, highlight: goalMet },
         ],
         graph: {
-          title: 'Strong Acid–Strong Alkali Titration Curve',
-          xLabel: 'NaOH Added (cm³)',
+          title: 'Ideal 25 °C HCl–NaOH Titration Curve',
+          xLabel: 'Total NaOH Added (cm³)',
           yLabel: 'Flask pH',
           points: pts,
-          markerX: vol,
-          markerY: round(ph, 2),
+          markerX: totalVol,
+          markerY: ph,
+          xDecimals: 2,
+          yDecimals: 2,
         },
         goalMet,
-        goalProgress: round(goalMet ? 100 : clamp(100 - Math.abs(ph - 7.0) * 14, 5, 92), 0),
-        scientificFeedback: goalMet
-          ? 'Exact H⁺ + OH⁻ → H₂O equivalence achieved at the sharp pH 7 titration endpoint!'
-          : `Target equivalence is ${round(eqVol, 1)} cm³ NaOH for ${acidM} mol/dm³ HCl. Adjust burette volume.`,
-        visualState: { vol, ph, goalMet },
+        goalProgress: progress,
+        scientificFeedback,
+        visualState: { vol: totalVol, ph, eqVol, atEquivalence, goalMet },
       };
     }
 
