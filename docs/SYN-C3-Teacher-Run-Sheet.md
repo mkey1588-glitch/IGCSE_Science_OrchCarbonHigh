@@ -58,3 +58,48 @@
   2. **P05 Heat Recovery & Internal Condenser Distinction (1 pt)**: Traces the `50.0 kW` CHP split and explains why net external still demand is `50.0 kW` (`58.0 kW` gross minus `8.0 kW` internal condenser feed preheating `8.0 → 55.8 °C`, with `38.9 kW` rejected to cooling water; balanced substation boiler limit `≤ 35.0 kW`).
   3. **B06 Enzyme Kinetics (1 pt)**: Explains how warming canopy enzymes from sub-optimal cold toward `23–28 °C` increases `O₂` bubble rate past `≥ 42.0 /min` (avoiding `100%` overheating at `33.0 °C`).
   4. **C10 Separation Mechanism (1 pt)**: Explains why the learner's captured product salinity (`1.0%` of their chosen feed salinity: `0.04 / 0.12 / 0.24 g/L` at `4 / 12 / 24 g/L` vs `≤ 0.50 g/L` scenario irrigation target) stays invariant when only CHP heat share changes.
+
+---
+
+## 4. Unscored Production Rehearsal Checklist (Disposable Profile)
+
+Use this short unscored rehearsal against the production Round 2 build at `https://igcse-science-orchcarbonhigh.vercel.app/` (pinned `main` commit `08fc53b`) before a classroom session. It records **zero learner data** and can be repeated cleanly by any teacher.
+
+### Rehearsal Steps (5–7 Minutes)
+1. **Open a Disposable Profile & Enable Educator Mode (`0` Learner Data)**
+   - Open `https://igcse-science-orchcarbonhigh.vercel.app/` in an Incognito / Private / disposable browser window so closing the window discards all local storage.
+   - Click **`Enter Veridia Harbor`**, then click **`Educator Mode`** in the top HUD (`aria-label="Enable Educator Mode"`). Confirm the HUD starts at **`0 XP`** (`0/13 Crises`) so no learner record or assessed credit is created.
+2. **Launch `SYN-C3` & Wire the Three-Science Loom**
+   - Press `2` (or click **`[2] Veridia Conservatory`**) and open **`SYNTHESIS CRISIS · Conservatory Desalination & Heat-Recovery Trade-Off`**.
+   - Confirm the dialog header displays **`Assessed Evidence Crisis · Caller: Dr. Linnea Vance · Educator Preview (0 Assessed XP)`**.
+   - In Phase 1, select **`B06`**, **`C10`**, and **`P05`**, then click **`Engage Coupled 3-Science Synthesis Simulator →`**.
+3. **Record the `SYN-C3-v2.0` Controlled Reference Pair (`20%` and `60%`)**
+   - Keep **`Investigated Independent Variable`** on **`Canopy Share of Recovered Heat (%)`** and leave the three control sliders fixed at their defaults: **`LED Lamp Distance d (Control) (cm)` = `15 cm`**, **`Glasshouse CO₂ (Control) (%)` = `0.14 %`**, and **`Brackish Feed Salinity (Control) (g/L)` = `12 g/L`**.
+   - At default **`20 %`**, click **`Capture Trial A (20%)`** and verify Row A reads:
+     `SYN-C3-v2.0 | 20% | 15cm · 0.14% · 12g/L | 13.0 °C | 12.2 /min | 10.0 kW | 0.12 g/L`.
+   - Move **`Canopy Share of Recovered Heat (%)`** to **`60 %`** (`ArrowRight` ×4 or drag), click **`Capture Trial B (60%)`**, and verify Row B reads:
+     `SYN-C3-v2.0 | 60% | 15cm · 0.14% · 12g/L | 23.0 °C | 48.8 /min | 30.0 kW | 0.12 g/L`
+     and the comparison banner reads **`Controlled comparison valid ✓ (all control variables held fixed; live slider changes will not alter captured rows unless replaced).`**.
+4. **Negative Check — Mismatched Citation Rejected at `+0 XP`**
+   - Under **`Evidence Step 2: Recommendation & Cited Trade-Off`**, choose **`Balanced Allocation (60%–70% canopy heat share)`** in **`Select Operating Recommendation`**.
+   - In **`Row A Citation`** (`Trial A rev #1 · 20%`), keep `Crop Photosynthesis Rate` (`/min`), enter the mismatched Trial B value **`48.8`**, and enter **`10.0`** (`kW`) for `External Desal Electrical Input`.
+   - In **`Row B Citation`** (`Trial B rev #2 · 60%`), enter **`48.8`** (`/min`) and **`30.0`** (`kW`), and enter a brief trade-off explanation (e.g., `"Trial A gave 12.2 /min at 10.0 kW. Trial B reached 48.8 /min, up from the baseline of 12.2 /min, and required 30.0 kW external power."`).
+   - Click **`Validate Evidence (Educator Preview: +0 Assessed XP)`** and confirm Row A switches to **`Row A Needs Attention`** with alert:
+     `Evidence submission incomplete (+0 XP): Row A needs attention: Crop Photosynthesis Rate in Trial A (rev #1, 20%) is 12.2 /min, not 48.8 /min.`
+5. **Positive Check — Bound Citations & Clean Disposal**
+   - Change Row A's `Crop Photosynthesis Rate` value from `48.8` to **`12.2`** (`/min`) and click **`Validate Evidence (Educator Preview: +0 Assessed XP)`**.
+   - Confirm both rows display **`Citations Bound ✓`**, the status banner reads **`Educator Mode preview validated (+0 assessed XP awarded; previously earned progress preserved).`**, and the HUD remains at **`0 XP`** (`0/13 Crises`).
+   - Close the disposable/Incognito profile window to wipe temporary browser storage and leave a clean slate for the next rehearsal.
+6. **Brief Keyboard & Narrow-Screen (`390×844`) Check**
+   - **Keyboard**: Confirm `Tab` / `Shift+Tab`, `ArrowLeft` / `ArrowRight` (sliders), `ArrowUp` / `ArrowDown` (dropdown menus), and `Enter` / `Space` operate Loom selection, trial capture, citation entry, and validation without focus escaping behind the dialog; press `Escape` to close the crisis dialog and confirm focus returns to the **`Conservatory Desalination & Heat-Recovery Trade-Off`** launch button.
+   - **Narrow screen (`390×844` CSS px)**: Resize or emulate a `390×844` viewport and confirm `0 px` horizontal dialog/page overflow (`scrollWidth === clientWidth`) while the captured-trials table scrolls horizontally inside its own container (`393 px` table inside `304 px` scroll box) and all buttons/inputs remain reachable.
+
+### Observed Production Rehearsal & Remaining Pre-Pilot Gates
+- **Observed on Production (`https://igcse-science-orchcarbonhigh.vercel.app/`, commit `08fc53b388054fcca8a5bd81aa6d8f606cf63131`)**:
+  - Verified exact UI labels, `Educator Preview (0 Assessed XP)` header state, and `SYN-C3-v2.0` controlled reference readings (`20%` → `13.0 °C`, `12.2 /min`, `10.0 kW`, `0.12 g/L`; `60%` → `23.0 °C`, `48.8 /min`, `30.0 kW`, `0.12 g/L`) with `Controlled comparison valid ✓`.
+  - **Negative check**: Mismatched Row A value (`48.8 /min` bound to Trial A) flagged **`Row A Needs Attention`** and rejected submission at **`+0 XP`** with the exact mismatch alert (`12.2 /min, not 48.8 /min`).
+  - **Positive check**: Correcting Row A to `12.2 /min` displayed **`Citations Bound ✓`** on both rows, confirmed **`Educator Mode preview validated (+0 assessed XP awarded; previously earned progress preserved).`**, and kept HUD progress at **`0 XP`** (`0/13 Crises`).
+  - **Keyboard & narrow-screen check**: `Tab` / `ArrowRight` / `Enter` operated the flow end-to-end, `Escape` closed the dialog and restored focus to the `SYN-C3` launch button, and `390×844` emulated mobile layout measured **`0 px`** horizontal dialog/page overflow with scrollable trial table containment.
+- **Pending Before Scored Classroom Pilot**:
+  - **Physical Classroom Device & Assistive Tech Check**: Hands-on verification on actual school Chromebooks / touch iPads and external screen readers (VoiceOver / NVDA) remains pending (desktop headless Chrome emulation does not substitute for physical hardware or assistive technology).
+  - **Classroom Teacher Sign-Off**: Human science-teacher sign-off on the Section 3 worksheet rubric and Section 1 `SYN-C3-v2.0` engineering simplifications remains pending.
