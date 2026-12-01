@@ -102,6 +102,97 @@ export interface SynapseLink {
   insightBonusTitle: string;
 }
 
+export type SynC3IndependentVariable =
+  | 'canopyHeatSharePct'
+  | 'lampDistCm'
+  | 'co2Pct'
+  | 'feedSalinityGL';
+
+export type SynC3RecommendationId =
+  | 'balanced_60_70'
+  | 'peak_yield_80'
+  | 'desal_first_0_40'
+  | 'canopy_all_100';
+
+export type SynC3CitationMetric =
+  | 'photosynthesisRate'
+  | 'canopyTempC'
+  | 'extDesalKw'
+  | 'recCanopyKw'
+  | 'recDesalUsedKw'
+  | 'productSalinityGL';
+
+export type SynC3CitationUnit = '/min' | '°C' | 'kW' | 'g/L';
+
+export interface SynC3SingleCitation {
+  trialId: 'A' | 'B' | '';
+  trialRevision: number | null;
+  metric: SynC3CitationMetric | '';
+  valueText: string;
+  unit: SynC3CitationUnit | '';
+}
+
+export interface SynC3RowCitationPair {
+  plant: SynC3SingleCitation;
+  power: SynC3SingleCitation;
+}
+
+export interface SynC3TrialSnapshot {
+  trialId: 'A' | 'B';
+  revision: number;
+  modelVersion: string;
+  capturedAt: string;
+  settings: {
+    canopyHeatSharePct: number;
+    lampDistCm: number;
+    co2Pct: number;
+    feedSalinityGL: number;
+  };
+  readings: {
+    canopyTempC: number;
+    photosynthesisRate: number;
+    recCanopyKw: number;
+    recDesalUsedKw: number;
+    recVentedKw: number;
+    extDesalKw: number;
+    grossDesalKw?: number;
+    internalCondenserKw?: number;
+    condenserCoolingRejectKw?: number;
+    productSalinityGL: number;
+    brineSalinityGL: number;
+    waterOutputLh: number;
+  };
+}
+
+export interface SynC3EvidenceDraft {
+  draftRevision?: number;
+  writerId?: string;
+  selectedIndependentVar: SynC3IndependentVariable;
+  trialA: SynC3TrialSnapshot | null;
+  trialB: SynC3TrialSnapshot | null;
+  citations?: {
+    A: SynC3RowCitationPair;
+    B: SynC3RowCitationPair;
+  };
+  recommendationId: SynC3RecommendationId | '';
+  reasoningText: string;
+}
+
+export interface SynC3AcceptedSubmission {
+  modelVersion: string;
+  basedOnDraftRevision: number;
+  selectedIndependentVar: SynC3IndependentVariable;
+  trialA: SynC3TrialSnapshot;
+  trialB: SynC3TrialSnapshot;
+  citations: {
+    A: SynC3RowCitationPair;
+    B: SynC3RowCitationPair;
+  };
+  recommendationId: SynC3RecommendationId;
+  reasoningText: string;
+  submittedAt: string;
+}
+
 export interface SynthesisQuest {
   id: string;
   districtId: DistrictId;
@@ -114,6 +205,7 @@ export interface SynthesisQuest {
   controls: LabControl[];
   targetDescription: string;
   worldOffset: [number, number];
+  requiresEvidenceWorkflow?: boolean;
 }
 
 export interface ScannerLandmark {
@@ -155,11 +247,17 @@ export interface GameSaveState {
   resetEpoch?: number;
   commitSeq?: number;
   lineageId?: string;
+  crisisEvidenceDrafts?: Record<string, SynC3EvidenceDraft>;
+  acceptedCrisisEvidence?: Record<string, SynC3AcceptedSubmission>;
 }
 
 export interface RewardResult {
   awardedXp: number;
   alreadyCompleted: boolean;
   persisted: boolean;
+  educatorPreview?: boolean;
+  staleDraftConflict?: boolean;
+  latestDraft?: SynC3EvidenceDraft;
+  savedDraft?: SynC3EvidenceDraft;
   storageError?: string;
 }

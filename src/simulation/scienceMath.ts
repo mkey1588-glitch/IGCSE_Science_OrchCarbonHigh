@@ -1,4 +1,5 @@
 import { SimulationOutput } from '../types/science';
+import { evaluateSynC3Simulation } from './synC3Model';
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 const round = (v: number, digits = 1) => {
@@ -1848,6 +1849,9 @@ export function evaluateSynthesisSimulation(
         visualState: { score },
       };
     }
+
+    case 'SYN-C3':
+      return evaluateSynC3Simulation(params);
 
     case 'SYN-H1': {
       const o2 = num(params, 'o2MaskPct', 25);

@@ -731,6 +731,28 @@ export const SYNTHESIS_QUESTS: SynthesisQuest[] = [
     worldOffset: [-2, -2],
   },
   {
+    id: 'SYN-C3',
+    districtId: 'conservatory',
+    title: 'Conservatory Desalination & Heat-Recovery Trade-Off',
+    crisisScenario:
+      'Winter frost (8.0 °C outside) threatens Veridia Conservatory strawberries just as the estuary distiller must hold 72 L/h of pure irrigation water from brackish water! With 50.0 kW total CHP waste heat, allocate heat between warming the glasshouse canopy and preheating the vacuum distiller, record a controlled comparison (Trial A vs Trial B), and defend your trade-off using your readings.',
+    npcCaller: 'Dr. Linnea Vance',
+    requiredModuleIds: ['B06', 'C10', 'P05'],
+    distractorModuleIds: ['B17', 'C08', 'P12'],
+    causalChainExplanation:
+      'Thermal heat-recovery allocation (P05) splits 50.0 kW of CHP heat between the glasshouse canopy (raising canopy T above 8.0 °C ambient to speed strawberry photosynthesis, B06) and vacuum distillation preheating (C10). The distiller requires 58.00 kW gross (46.90 kW evaporation at 2,345 kJ/kg + 9.54 kW feed heating 8.0→65.0 °C + 1.56 kW shell losses); condensing 72 L/h vapour releases 46.90 kW, of which 8.00 kW preheats 144 L/h feed from 8.0→55.8 °C (9.2 K pinch; 1.54 kW final trim in still) and 38.90 kW rejects to the estuary cooling loop, leaving 50.00 kW net external heat demand (CHP + electric trim boiler, balanced limit ≤ 35.0 kW). Because vapour–liquid separation at fixed 72 L/h output rejects 99.0% of non-volatile Na⁺/Cl⁻ ions, distillate salinity scales cleanly at 1.0% of feed salinity (0.04, 0.12, and 0.24 g/L at 4, 12, and 24 g/L; scenario irrigation target ≤ 0.50 g/L) regardless of how heat is split.',
+    controls: [
+      { id: 'canopyHeatSharePct', label: 'Canopy Share of Recovered Heat', unit: '%', min: 0, max: 100, step: 10, defaultValue: 20 },
+      { id: 'lampDistCm', label: 'LED Lamp Distance d (Control)', unit: 'cm', min: 10, max: 40, step: 5, defaultValue: 15 },
+      { id: 'co2Pct', label: 'Glasshouse CO₂ (Control)', unit: '%', min: 0.04, max: 0.18, step: 0.02, defaultValue: 0.14 },
+      { id: 'feedSalinityGL', label: 'Brackish Feed Salinity (Control)', unit: 'g/L', min: 4, max: 24, step: 4, defaultValue: 12 },
+    ],
+    targetDescription:
+      'Vary only Canopy Heat Share (%) while holding Lamp Distance, CO₂, and Feed Salinity fixed; capture Trial A and Trial B, recommend a physically viable allocation (≥ 42.0 /min crop rate, scenario irrigation target ≤ 0.50 g/L), and cite readings from both saved trials.',
+    worldOffset: [0, -5],
+    requiresEvidenceWorkflow: true,
+  },
+  {
     id: 'SYN-H1',
     districtId: 'clinic',
     title: 'Olympic Sprint Recovery & Ultrasound Bay',

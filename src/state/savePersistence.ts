@@ -1,4 +1,12 @@
-import { DistrictId, GameSaveState, RewardResult, TimeOfDay } from '../types/science';
+import {
+  DistrictId,
+  GameSaveState,
+  RewardResult,
+  SynC3AcceptedSubmission,
+  SynC3EvidenceDraft,
+  TimeOfDay,
+} from '../types/science';
+import { normalizeSynC3Draft } from '../simulation/synC3Model';
 
 export const LEGACY_STORAGE_KEY_V1 = 'synapse_veridia_save_v1';
 export const STORAGE_KEY_V2 = 'synapse_veridia_save_v2';
@@ -28,6 +36,8 @@ export const DEFAULT_SAVE: GameSaveState = {
   rewardLedger: {},
   resetEpoch: 0,
   commitSeq: 0,
+  crisisEvidenceDrafts: {},
+  acceptedCrisisEvidence: {},
 };
 
 export interface SaveTransactionResult extends RewardResult {
@@ -125,6 +135,17 @@ export function normalizeSave(raw: unknown): GameSaveState {
   }
 
   const xp = sumRewardLedger(rewardLedger);
+  const crisisEvidenceDrafts: Record<string, SynC3EvidenceDraft> = {};
+  if (parsed.crisisEvidenceDrafts && typeof parsed.crisisEvidenceDrafts === 'object') {
+    for (const [k, v] of Object.entries(parsed.crisisEvidenceDrafts)) {
+      crisisEvidenceDrafts[k] = normalizeSynC3Draft(v);
+    }
+  }
+  const acceptedCrisisEvidence =
+    parsed.acceptedCrisisEvidence && typeof parsed.acceptedCrisisEvidence === 'object'
+      ? parsed.acceptedCrisisEvidence
+      : {};
+
   return {
     completedModules,
     coreCompletedModules,
@@ -143,6 +164,8 @@ export function normalizeSave(raw: unknown): GameSaveState {
         ? Math.floor(parsed.commitSeq)
         : 0,
     ...(typeof parsed.lineageId === 'string' && parsed.lineageId.length > 0 ? { lineageId: parsed.lineageId } : {}),
+    crisisEvidenceDrafts,
+    acceptedCrisisEvidence,
   };
 }
 
@@ -182,6 +205,22 @@ export function mergeWithDiskSave(disk: GameSaveState, mem: GameSaveState): Game
 
   const commitSeq = Math.max(disk.commitSeq ?? 0, mem.commitSeq ?? 0);
   const lineageId = disk.lineageId || mem.lineageId;
+  const mergedAccepted: Record<string, SynC3AcceptedSubmission> = {
+    ...(mem.acceptedCrisisEvidence ?? {}),
+    ...(disk.acceptedCrisisEvidence ?? {}),
+  };
+  const mergedDrafts: Record<string, SynC3EvidenceDraft> = {
+    ...(disk.crisisEvidenceDrafts ?? {}),
+  };
+  for (const [k, memDraft] of Object.entries(mem.crisisEvidenceDrafts ?? {})) {
+    const diskDraft = mergedDrafts[k];
+    if (!diskDraft || (memDraft.draftRevision ?? 0) > (diskDraft.draftRevision ?? 0)) {
+      mergedDrafts[k] = memDraft;
+    }
+  }
+  for (const acceptedId of Object.keys(mergedAccepted)) {
+    delete mergedDrafts[acceptedId];
+  }
 
   return {
     completedModules,
@@ -198,6 +237,8 @@ export function mergeWithDiskSave(disk: GameSaveState, mem: GameSaveState): Game
     xp: sumRewardLedger(mergedLedger),
     commitSeq,
     ...(lineageId ? { lineageId } : {}),
+    crisisEvidenceDrafts: mergedDrafts,
+    acceptedCrisisEvidence: mergedAccepted,
   };
 }
 
@@ -458,7 +499,12 @@ export function transactSave(
     save: finalSave,
     awardedXp: res.awardedXp,
     alreadyCompleted: res.alreadyCompleted,
-    persisted: true,
+    educatorPreview: res.educatorPreview,
+    staleDraftConflict: res.staleDraftConflict,
+    latestDraft: res.latestDraft,
+    savedDraft: res.savedDraft,
+    persisted: diskReadOk && writeOutcome.persisted,
+    storageError: writeOutcome.storageError ?? readError,
   };
 }
 
@@ -558,6 +604,7 @@ export async function commitSaveTransaction(options: {
     const lineageId = base.lineageId || generateLineageId();
     let working = base;
     let totalAwardedXp = 0;
+    let hasStateMutation = false;
     const perOpResults = new Map<number, SaveTransactionResult>();
     let lastRes: SaveTransactionResult = {
       save: base,
@@ -567,10 +614,46 @@ export async function commitSaveTransaction(options: {
     };
 
     for (const entry of batch) {
-      lastRes = entry.mutator(working);
-      working = lastRes.save;
-      totalAwardedXp += lastRes.awardedXp;
-      perOpResults.set(entry.opId, lastRes);
+      const opRes = entry.mutator(working);
+      perOpResults.set(entry.opId, opRes);
+      if (opRes.staleDraftConflict || opRes.educatorPreview) {
+        lastRes = opRes;
+        continue;
+      }
+      hasStateMutation = true;
+      lastRes = opRes;
+      working = opRes.save;
+      totalAwardedXp += opRes.awardedXp;
+    }
+
+    if (!hasStateMutation) {
+      if (options.queuedOpsRef) {
+        const handledIds = new Set(batch.map((entry) => entry.opId));
+        options.queuedOpsRef.current = options.queuedOpsRef.current.filter(
+          (entry) => !handledIds.has(entry.opId)
+        );
+        if (options.committedResults) {
+          for (const [opId, opRes] of perOpResults.entries()) {
+            options.committedResults.set(opId, {
+              ...opRes,
+              save: base,
+              persisted: true,
+            });
+          }
+        }
+      }
+      const callerRes =
+        options.targetOpId !== undefined ? perOpResults.get(options.targetOpId) : undefined;
+      const resolved = callerRes ?? lastRes;
+      return {
+        save: base,
+        awardedXp: 0,
+        alreadyCompleted: resolved.alreadyCompleted,
+        educatorPreview: resolved.educatorPreview,
+        staleDraftConflict: resolved.staleDraftConflict,
+        latestDraft: resolved.latestDraft,
+        persisted: true,
+      };
     }
 
     const finalSave: GameSaveState = {
@@ -615,10 +698,15 @@ export async function commitSaveTransaction(options: {
 
     const callerRes =
       options.targetOpId !== undefined ? perOpResults.get(options.targetOpId) : undefined;
+    const resolved = callerRes ?? lastRes;
     return {
       save: finalSave,
       awardedXp: callerRes ? callerRes.awardedXp : totalAwardedXp,
-      alreadyCompleted: callerRes ? callerRes.alreadyCompleted : lastRes.alreadyCompleted,
+      alreadyCompleted: resolved.alreadyCompleted,
+      educatorPreview: resolved.educatorPreview,
+      staleDraftConflict: resolved.staleDraftConflict,
+      latestDraft: resolved.latestDraft,
+      savedDraft: resolved.savedDraft,
       persisted: true,
     };
   });
@@ -697,7 +785,20 @@ export function txCompleteCoreModule(
   };
 }
 
-export function txCompleteSynthesis(base: GameSaveState, synthesisId: string): SaveTransactionResult {
+export function txCompleteSynthesis(
+  base: GameSaveState,
+  synthesisId: string,
+  options?: { isEducatorMode?: boolean }
+): SaveTransactionResult {
+  if (options?.isEducatorMode) {
+    return {
+      save: base,
+      awardedXp: 0,
+      alreadyCompleted: base.completedSyntheses.includes(synthesisId),
+      educatorPreview: true,
+      persisted: true,
+    };
+  }
   if (base.completedSyntheses.includes(synthesisId)) {
     return { save: base, awardedXp: 0, alreadyCompleted: true, persisted: true };
   }
@@ -708,6 +809,150 @@ export function txCompleteSynthesis(base: GameSaveState, synthesisId: string): S
       completedSyntheses: [...base.completedSyntheses, synthesisId],
       rewardLedger: ledger,
       xp: sumRewardLedger(ledger),
+    },
+    awardedXp: 300,
+    alreadyCompleted: false,
+    persisted: true,
+  };
+}
+
+export function txSaveCrisisDraft(
+  base: GameSaveState,
+  crisisId: string,
+  draft: SynC3EvidenceDraft,
+  options?: { isEducatorMode?: boolean }
+): SaveTransactionResult {
+  if (options?.isEducatorMode) {
+    return {
+      save: base,
+      awardedXp: 0,
+      alreadyCompleted: false,
+      educatorPreview: true,
+      persisted: true,
+    };
+  }
+  const prevRaw = base.crisisEvidenceDrafts?.[crisisId];
+  const prev = prevRaw ? normalizeSynC3Draft(prevRaw) : null;
+  const sameWriter = Boolean(prev?.writerId && draft.writerId && prev.writerId === draft.writerId);
+  if (prev && !sameWriter && (prev.draftRevision ?? 0) > (draft.draftRevision ?? 0)) {
+    return {
+      save: base,
+      awardedXp: 0,
+      alreadyCompleted: false,
+      staleDraftConflict: true,
+      latestDraft: prev,
+      persisted: true,
+    };
+  }
+
+  const normalized = normalizeSynC3Draft(draft);
+  const nextDraftRevision = (prev?.draftRevision ?? 0) + 1;
+  const maxExistingTrialRev = Math.max(
+    prev?.trialA?.revision ?? 0,
+    prev?.trialB?.revision ?? 0
+  );
+
+  let nextTrialA = normalized.trialA;
+  if (
+    nextTrialA &&
+    prev?.trialA &&
+    nextTrialA.capturedAt !== prev.trialA.capturedAt &&
+    nextTrialA.revision <= maxExistingTrialRev
+  ) {
+    nextTrialA = { ...nextTrialA, revision: maxExistingTrialRev + 1 };
+  }
+  let nextTrialB = normalized.trialB;
+  if (
+    nextTrialB &&
+    prev?.trialB &&
+    nextTrialB.capturedAt !== prev.trialB.capturedAt &&
+    nextTrialB.revision <= Math.max(maxExistingTrialRev, nextTrialA?.revision ?? 0)
+  ) {
+    nextTrialB = {
+      ...nextTrialB,
+      revision: Math.max(maxExistingTrialRev, nextTrialA?.revision ?? 0) + 1,
+    };
+  }
+
+  const nextDraft: SynC3EvidenceDraft = {
+    ...normalized,
+    ...(normalized.writerId ? { writerId: normalized.writerId } : {}),
+    trialA: nextTrialA,
+    trialB: nextTrialB,
+    draftRevision: nextDraftRevision,
+  };
+
+  return {
+    save: {
+      ...base,
+      crisisEvidenceDrafts: {
+        ...(base.crisisEvidenceDrafts ?? {}),
+        [crisisId]: nextDraft,
+      },
+    },
+    awardedXp: 0,
+    alreadyCompleted: false,
+    savedDraft: nextDraft,
+    persisted: true,
+  };
+}
+
+export function txSubmitCrisisEvidence(
+  base: GameSaveState,
+  crisisId: string,
+  submission: SynC3AcceptedSubmission,
+  options?: { isEducatorMode?: boolean }
+): SaveTransactionResult {
+  if (options?.isEducatorMode) {
+    return {
+      save: base,
+      awardedXp: 0,
+      alreadyCompleted: base.completedSyntheses.includes(crisisId),
+      educatorPreview: true,
+      persisted: true,
+    };
+  }
+  if (base.completedSyntheses.includes(crisisId)) {
+    return {
+      save: base,
+      awardedXp: 0,
+      alreadyCompleted: true,
+      persisted: true,
+    };
+  }
+
+  const latestRaw = base.crisisEvidenceDrafts?.[crisisId];
+  if (latestRaw) {
+    const latest = normalizeSynC3Draft(latestRaw);
+    const revMismatch = (latest.draftRevision ?? 0) > submission.basedOnDraftRevision;
+    const trialAMismatch = Boolean(latest.trialA && latest.trialA.revision !== submission.trialA.revision);
+    const trialBMismatch = Boolean(latest.trialB && latest.trialB.revision !== submission.trialB.revision);
+    if (revMismatch || trialAMismatch || trialBMismatch) {
+      return {
+        save: base,
+        awardedXp: 0,
+        alreadyCompleted: false,
+        staleDraftConflict: true,
+        latestDraft: latest,
+        persisted: true,
+      };
+    }
+  }
+
+  const ledger = { ...(base.rewardLedger ?? {}), [`synthesis:${crisisId}`]: 300 };
+  const remainingDrafts = { ...(base.crisisEvidenceDrafts ?? {}) };
+  delete remainingDrafts[crisisId];
+  return {
+    save: {
+      ...base,
+      completedSyntheses: [...base.completedSyntheses, crisisId],
+      rewardLedger: ledger,
+      xp: sumRewardLedger(ledger),
+      crisisEvidenceDrafts: remainingDrafts,
+      acceptedCrisisEvidence: {
+        ...(base.acceptedCrisisEvidence ?? {}),
+        [crisisId]: submission,
+      },
     },
     awardedXp: 300,
     alreadyCompleted: false,

@@ -8,7 +8,7 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "verify": "tsx scripts/verify-curriculum.ts",
-    "verify:browser": "node scripts/verify-browser-round1.mjs"
+    "verify:browser": "node scripts/verify-browser-round1.mjs && node scripts/verify-browser-round2.mjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.1.4",

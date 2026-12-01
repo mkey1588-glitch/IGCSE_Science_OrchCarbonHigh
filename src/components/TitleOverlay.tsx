@@ -1,5 +1,6 @@
 import React, { useRef } from 'react';
 import { Atom, Compass, Dna, Flame, Network, Sparkles, Zap } from 'lucide-react';
+import { SYNTHESIS_QUESTS } from '../data';
 import { useAccessibleDialog } from './useAccessibleDialog';
 
 interface TitleOverlayProps {
@@ -89,7 +90,7 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-700/50 pt-5">
           <div className="flex flex-wrap items-center gap-4 text-xs text-slate-400">
             <span className="flex items-center gap-1.5"><Compass className="w-3.5 h-3.5 text-sky-400" /> WASD / Click to Explore</span>
-            <span className="flex items-center gap-1.5"><Flame className="w-3.5 h-3.5 text-amber-400" /> 12 Multi-Science Crises</span>
+            <span className="flex items-center gap-1.5"><Flame className="w-3.5 h-3.5 text-amber-400" /> {SYNTHESIS_QUESTS.length} Multi-Science Crises</span>
             <span className="flex items-center gap-1.5"><Network className="w-3.5 h-3.5 text-purple-400" /> 3D Synapse Nexus</span>
           </div>
 

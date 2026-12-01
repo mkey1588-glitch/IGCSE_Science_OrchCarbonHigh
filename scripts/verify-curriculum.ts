@@ -29,8 +29,18 @@ import {
   txCompleteSynthesis,
   txDiscoverLandmark,
   txResetProgress,
+  txSaveCrisisDraft,
+  txSubmitCrisisEvidence,
   txToggleMuted,
 } from '../src/state/savePersistence';
+import {
+  SYN_C3_CONSTANTS,
+  SYN_C3_MODEL_VERSION,
+  captureSynC3TrialSnapshot,
+  computeSynC3State,
+  validateSynC3Comparison,
+  validateSynC3Submission,
+} from '../src/simulation/synC3Model';
 import { createLabSceneController } from '../src/simulation/renderers/labSceneFactory';
 import { buildVeridiaWorld } from '../src/world/worldBuilder';
 import { LabControl } from '../src/types/science';
@@ -120,7 +130,7 @@ async function verify() {
   if (ALL_MODULES.length !== 45) fail(`Expected 45 total modules, got ${ALL_MODULES.length}`);
   if (DISTRICTS.length !== 6) fail(`Expected 6 districts, got ${DISTRICTS.length}`);
   if (SYNAPSE_LINKS.length < 65) fail(`Expected >= 65 Synapse links, got ${SYNAPSE_LINKS.length}`);
-  if (SYNTHESIS_QUESTS.length !== 12) fail(`Expected 12 Synthesis quests, got ${SYNTHESIS_QUESTS.length}`);
+  if (SYNTHESIS_QUESTS.length !== 13) fail(`Expected 13 Synthesis quests, got ${SYNTHESIS_QUESTS.length}`);
 
   const moduleIds = new Set(ALL_MODULES.map((m) => m.id));
   if (moduleIds.size !== 45) fail('Duplicate module IDs detected');
@@ -474,7 +484,6 @@ async function verify() {
       }
     }
 
-    // Same-reward overlap from same empty snapshot -> one +40 XP, one +0 XP
     const dupShared: Record<string, string> = {
       [STORAGE_KEY_V2]: JSON.stringify({ ...DEFAULT_SAVE, hasStarted: true, rewardLedger: {} }),
     };
@@ -663,8 +672,449 @@ async function verify() {
     }
   }
 
+  // Round 2: SYN-C3 Conservatory Desalination & Heat-Recovery Trade-Off (SYN-C3-v2.0)
+  {
+    const base20 = { canopyHeatSharePct: 20, lampDistCm: 15, co2Pct: 0.14, feedSalinityGL: 12 };
+    const mid60 = { canopyHeatSharePct: 60, lampDistCm: 15, co2Pct: 0.14, feedSalinityGL: 12 };
+    const mid70 = { canopyHeatSharePct: 70, lampDistCm: 15, co2Pct: 0.14, feedSalinityGL: 12 };
+    const high80 = { canopyHeatSharePct: 80, lampDistCm: 15, co2Pct: 0.14, feedSalinityGL: 12 };
+
+    const s20 = computeSynC3State(base20);
+    const s60 = computeSynC3State(mid60);
+    const s70 = computeSynC3State(mid70);
+    const s80 = computeSynC3State(high80);
+    if (
+      s20.canopyTempC !== 13.0 ||
+      s20.photosynthesisRate !== 12.2 ||
+      s20.recCanopyKw !== 10.0 ||
+      s20.recDesalUsedKw !== 40.0 ||
+      s20.recVentedKw !== 0.0 ||
+      s20.extDesalKw !== 10.0 ||
+      s20.grossDesalKw !== 58.0 ||
+      s20.internalCondenserKw !== 8.0 ||
+      s20.condenserCoolingRejectKw !== 38.9 ||
+      s20.productSalinityGL !== 0.12 ||
+      s20.brineSalinityGL !== 23.88
+    ) {
+      fail(`Round 2 SYN-C3-v2.0 20% baseline mismatch: ${JSON.stringify(s20)}`);
+    }
+    if (
+      s60.canopyTempC !== 23.0 ||
+      s60.photosynthesisRate !== 48.8 ||
+      s60.recCanopyKw !== 30.0 ||
+      s60.recDesalUsedKw !== 20.0 ||
+      s60.recVentedKw !== 0.0 ||
+      s60.extDesalKw !== 30.0 ||
+      s60.extDesalKw > SYN_C3_CONSTANTS.balancedMaxExtKw ||
+      s60.productSalinityGL !== 0.12
+    ) {
+      fail(`Round 2 SYN-C3-v2.0 60% balanced point mismatch: ${JSON.stringify(s60)}`);
+    }
+    if (s70.extDesalKw !== 35.0 || s70.extDesalKw > SYN_C3_CONSTANTS.balancedMaxExtKw) {
+      fail(`Round 2 SYN-C3-v2.0 70% balanced upper bound mismatch: ${JSON.stringify(s70)}`);
+    }
+    if (
+      s80.canopyTempC !== 28.0 ||
+      s80.photosynthesisRate !== 58.0 ||
+      s80.recCanopyKw !== 40.0 ||
+      s80.recDesalUsedKw !== 10.0 ||
+      s80.extDesalKw !== 40.0
+    ) {
+      fail(`Round 2 SYN-C3-v2.0 80% peak-yield point mismatch: ${JSON.stringify(s80)}`);
+    }
+
+    // Reconciled heat sources & sinks:
+    // Gross = 46.90 (latent) + 9.54 (sensible 8->65 °C on 144 L/h) + 1.56 (jacket loss) = 58.00 kW
+    // Condenser (46.90 kW) -> 8.00 kW feed preheat (8->55.8 °C, < 9.54 kW limit) + 38.90 kW cooling reject
+    // Net external demand = 58.00 - 8.00 = 50.00 kW (>= 48.46 kW ideal limit)
+    if (
+      Number((SYN_C3_CONSTANTS.evapLatentKw + SYN_C3_CONSTANTS.sensiblePreheatKw + SYN_C3_CONSTANTS.vesselLossKw).toFixed(2)) !== 58.0 ||
+      Number((SYN_C3_CONSTANTS.internalCondenserRecoveryKw + SYN_C3_CONSTANTS.condenserCoolingRejectKw).toFixed(2)) !==
+        SYN_C3_CONSTANTS.evapLatentKw ||
+      SYN_C3_CONSTANTS.internalCondenserRecoveryKw >= SYN_C3_CONSTANTS.sensiblePreheatKw ||
+      SYN_C3_CONSTANTS.grossDesalDutyKw - SYN_C3_CONSTANTS.internalCondenserRecoveryKw !== SYN_C3_CONSTANTS.desalHeatDutyKw
+    ) {
+      fail('Round 2 SYN-C3-v2.0 thermal balance constants inconsistent');
+    }
+
+    // Feed salinity checks at 4, 12, and 24 g/L, invariant across 0..100% heat share
+    for (const [feedGL, expectedProdGL] of [[4, 0.04], [12, 0.12], [24, 0.24]] as const) {
+      for (let share = 0; share <= 100; share += 10) {
+        const state = computeSynC3State({ ...base20, canopyHeatSharePct: share, feedSalinityGL: feedGL });
+        const totalRec = Number((state.recCanopyKw + state.recDesalUsedKw + state.recVentedKw).toFixed(2));
+        if (totalRec !== SYN_C3_CONSTANTS.recHeatAvailableKw) {
+          fail(`Round 2 SYN-C3 CHP heat not conserved at share=${share}%: total=${totalRec}`);
+        }
+        const totalNet = Number((state.recDesalUsedKw + state.extDesalKw).toFixed(2));
+        if (totalNet !== SYN_C3_CONSTANTS.desalHeatDutyKw) {
+          fail(`Round 2 SYN-C3 net desal duty not conserved at share=${share}%: ${totalNet}`);
+        }
+        if (state.productSalinityGL !== expectedProdGL) {
+          fail(`Round 2 SYN-C3 salinity changed at feed=${feedGL}, share=${share}%: ${state.productSalinityGL}`);
+        }
+        const feedSaltMass = feedGL * 144;
+        const outSaltMass = Number((state.productSalinityGL * 72 + state.brineSalinityGL * 72).toFixed(2));
+        if (Math.abs(feedSaltMass - outSaltMass) > 0.5) {
+          fail(`Round 2 SYN-C3 salt mass balance failed at feed=${feedGL}, share=${share}%`);
+        }
+      }
+    }
+
+    const eval60 = evaluateSynthesisSimulation('SYN-C3', mid60);
+    const snap60 = captureSynC3TrialSnapshot('B', mid60, 2);
+    const pt60 = eval60.graph.points.find((p) => p.x === 60);
+    if (
+      snap60.modelVersion !== SYN_C3_MODEL_VERSION ||
+      eval60.metrics[0].value !== `${snap60.readings.photosynthesisRate.toFixed(1)} /min` ||
+      eval60.graph.markerX !== 60 ||
+      eval60.graph.markerY !== snap60.readings.photosynthesisRate ||
+      !pt60 ||
+      pt60.y !== snap60.readings.photosynthesisRate
+    ) {
+      fail(`Round 2 SYN-C3 display/graph/snapshot mismatch at 60%: ${JSON.stringify(eval60.metrics)}`);
+    }
+
+    const snap20A = captureSynC3TrialSnapshot('A', base20, 1);
+    const snap20B = captureSynC3TrialSnapshot('B', base20, 2);
+    const snapConfounded = captureSynC3TrialSnapshot('B', { ...mid60, lampDistCm: 25 }, 2);
+    const snap40A = captureSynC3TrialSnapshot('A', { ...base20, canopyHeatSharePct: 40 }, 3);
+    const snap80B = captureSynC3TrialSnapshot('B', high80, 3);
+
+    if (!validateSynC3Comparison(snap20A, snap60, 'canopyHeatSharePct').valid) {
+      fail('Round 2 SYN-C3 valid reference pair (20% + 60%) should pass comparison check');
+    }
+    if (validateSynC3Comparison(snap20A, snap20B, 'canopyHeatSharePct').valid) {
+      fail('Round 2 SYN-C3 identical pair must be rejected');
+    }
+    const confRes = validateSynC3Comparison(snap20A, snapConfounded, 'canopyHeatSharePct');
+    if (confRes.valid || !confRes.errors.some((e) => e.toLowerCase().includes('lamp distance'))) {
+      fail(`Round 2 SYN-C3 confounded pair must identify lamp distance mismatch: ${JSON.stringify(confRes)}`);
+    }
+
+    const validCitations20_60 = {
+      A: {
+        plant: { trialId: 'A' as const, trialRevision: 1, metric: 'photosynthesisRate' as const, valueText: '12.2', unit: '/min' as const },
+        power: { trialId: 'A' as const, trialRevision: 1, metric: 'extDesalKw' as const, valueText: '10.0', unit: 'kW' as const },
+      },
+      B: {
+        plant: { trialId: 'B' as const, trialRevision: 2, metric: 'photosynthesisRate' as const, valueText: '48.8', unit: '/min' as const },
+        power: { trialId: 'B' as const, trialRevision: 2, metric: 'extDesalKw' as const, valueText: '30.0', unit: 'kW' as const },
+      },
+    };
+
+    // Retained 372d6c2 (SYN-C3-v1.1: 12.2/2.0 vs 48.8/22.0) verbatim citation regressions
+    const v11SnapA = { ...snap20A, modelVersion: 'SYN-C3-v1.1', readings: { ...snap20A.readings, extDesalKw: 2.0, internalCondenserKw: 16.0 } };
+    const v11SnapB = { ...snap60, modelVersion: 'SYN-C3-v1.1', readings: { ...snap60.readings, extDesalKw: 22.0, internalCondenserKw: 16.0 } };
+    const v11Cits = {
+      A: {
+        plant: { trialId: 'A' as const, trialRevision: 1, metric: 'photosynthesisRate' as const, valueText: '12.2', unit: '/min' as const },
+        power: { trialId: 'A' as const, trialRevision: 1, metric: 'extDesalKw' as const, valueText: '2.0', unit: 'kW' as const },
+      },
+      B: {
+        plant: { trialId: 'B' as const, trialRevision: 2, metric: 'photosynthesisRate' as const, valueText: '48.8', unit: '/min' as const },
+        power: { trialId: 'B' as const, trialRevision: 2, metric: 'extDesalKw' as const, valueText: '22.0', unit: 'kW' as const },
+      },
+    };
+    const v11SwappedSingle = validateSynC3Submission({
+      draftRevision: 2,
+      selectedIndependentVar: 'canopyHeatSharePct',
+      trialA: v11SnapA,
+      trialB: v11SnapB,
+      citations: v11Cits,
+      recommendationId: 'balanced_60_70',
+      reasoningText:
+        'Trial A gives 48.8 /min at 22.0 kW, whereas Trial B gives 12.2 /min at 2.0 kW. I used these readings to compare crop output and heating power.',
+    });
+    const v11BaselineValid = validateSynC3Submission({
+      draftRevision: 2,
+      selectedIndependentVar: 'canopyHeatSharePct',
+      trialA: v11SnapA,
+      trialB: v11SnapB,
+      citations: v11Cits,
+      recommendationId: 'balanced_60_70',
+      reasoningText:
+        'Trial A gave 12.2 /min at 2.0 kW. Trial B reached 48.8 /min, up from the baseline of 12.2 /min, and required 22.0 kW external power.',
+    });
+    if (v11SwappedSingle.valid || v11SwappedSingle.rowErrors.A.length === 0 || v11SwappedSingle.rowErrors.B.length === 0 || !v11BaselineValid.valid) {
+      fail(
+        `Retained 372d6c2 (v1.1) citation regression failed: swap=${JSON.stringify(v11SwappedSingle)}, baseline=${JSON.stringify(v11BaselineValid)}`
+      );
+    }
+
+    // SYN-C3-v2.0 Finding 1 checks: swapped structured/prose (single- and multi-sentence), wrong metric/unit,
+    // valid single-sentence comparison, and valid multi-sentence baseline comparison
+    const swappedFields = validateSynC3Submission({
+      draftRevision: 2,
+      selectedIndependentVar: 'canopyHeatSharePct',
+      trialA: snap20A,
+      trialB: snap60,
+      citations: {
+        A: {
+          plant: { trialId: 'A', trialRevision: 1, metric: 'photosynthesisRate', valueText: '48.8', unit: '/min' },
+          power: { trialId: 'A', trialRevision: 1, metric: 'extDesalKw', valueText: '30.0', unit: 'kW' },
+        },
+        B: {
+          plant: { trialId: 'B', trialRevision: 2, metric: 'photosynthesisRate', valueText: '12.2', unit: '/min' },
+          power: { trialId: 'B', trialRevision: 2, metric: 'extDesalKw', valueText: '10.0', unit: 'kW' },
+        },
+      },
+      recommendationId: 'balanced_60_70',
+      reasoningText: 'Trial A gives 48.8 /min at 30.0 kW. Trial B gives 12.2 /min at 10.0 kW. I used these readings to compare crop output and heating power.',
+    });
+    const swappedSingleV2 = validateSynC3Submission({
+      draftRevision: 2,
+      selectedIndependentVar: 'canopyHeatSharePct',
+      trialA: snap20A,
+      trialB: snap60,
+      citations: validCitations20_60,
+      recommendationId: 'balanced_60_70',
+      reasoningText: 'Trial A gives 48.8 /min at 30.0 kW, whereas Trial B gives 12.2 /min at 10.0 kW. I used these readings to compare crop output and heating power.',
+    });
+    const swappedMultiV2 = validateSynC3Submission({
+      draftRevision: 2,
+      selectedIndependentVar: 'canopyHeatSharePct',
+      trialA: snap20A,
+      trialB: snap60,
+      citations: validCitations20_60,
+      recommendationId: 'balanced_60_70',
+      reasoningText: 'Trial A gives 48.8 /min at 30.0 kW. Trial B gives 12.2 /min at 10.0 kW. I used these readings to compare crop output and heating power.',
+    });
+    if (
+      swappedFields.valid ||
+      swappedSingleV2.valid ||
+      swappedSingleV2.rowErrors.A.length === 0 ||
+      swappedSingleV2.rowErrors.B.length === 0 ||
+      swappedMultiV2.valid
+    ) {
+      fail(`Round 2 v2.0 swapped citations/prose must fail: single=${JSON.stringify(swappedSingleV2)}`);
+    }
+
+    const wrongMetricProse = validateSynC3Submission({
+      draftRevision: 2,
+      selectedIndependentVar: 'canopyHeatSharePct',
+      trialA: snap20A,
+      trialB: snap60,
+      citations: validCitations20_60,
+      recommendationId: 'balanced_60_70',
+      reasoningText: 'Trial A gave 13.0 /min at 10.0 kW, whereas Trial B gave 48.8 /min at 30.0 kW.',
+    });
+    const wrongUnitProse = validateSynC3Submission({
+      draftRevision: 2,
+      selectedIndependentVar: 'canopyHeatSharePct',
+      trialA: snap20A,
+      trialB: snap60,
+      citations: validCitations20_60,
+      recommendationId: 'balanced_60_70',
+      reasoningText: 'Trial A gave 12.2 °C at 10.0 kW, whereas Trial B gave 48.8 /min at 30.0 kW.',
+    });
+    const validSingleV2 = validateSynC3Submission({
+      draftRevision: 2,
+      selectedIndependentVar: 'canopyHeatSharePct',
+      trialA: snap20A,
+      trialB: snap60,
+      citations: validCitations20_60,
+      recommendationId: 'balanced_60_70',
+      reasoningText: 'Trial A gives 12.2 /min at 10.0 kW, whereas Trial B gives 48.8 /min at 30.0 kW with steady 0.12 g/L distillate.',
+    });
+    const validBaselineV2 = validateSynC3Submission({
+      draftRevision: 2,
+      selectedIndependentVar: 'canopyHeatSharePct',
+      trialA: snap20A,
+      trialB: snap60,
+      citations: validCitations20_60,
+      recommendationId: 'balanced_60_70',
+      reasoningText: 'Trial A gave 12.2 /min at 10.0 kW. Trial B reached 48.8 /min, up from the baseline of 12.2 /min, and required 30.0 kW external power.',
+    });
+    if (wrongMetricProse.valid || wrongUnitProse.valid || !validSingleV2.valid || !validBaselineV2.valid) {
+      fail(
+        `Round 2 v2.0 prose metric/unit/baseline check failed: metric=${wrongMetricProse.valid}, unit=${wrongUnitProse.valid}, single=${validSingleV2.valid}, base=${validBaselineV2.valid}`
+      );
+    }
+
+    // Wrong structured unit & reused trial citation must fail
+    const wrongUnit = validateSynC3Submission({
+      draftRevision: 2,
+      selectedIndependentVar: 'canopyHeatSharePct',
+      trialA: snap20A,
+      trialB: snap60,
+      citations: {
+        ...validCitations20_60,
+        A: {
+          ...validCitations20_60.A,
+          plant: { trialId: 'A', trialRevision: 1, metric: 'photosynthesisRate', valueText: '12.2', unit: 'kW' },
+        },
+      },
+      recommendationId: 'balanced_60_70',
+      reasoningText: 'Trial A (12.2 /min, 10.0 kW) vs Trial B (48.8 /min, 30.0 kW) warming crop enzymes and keeping distillate salinity steady.',
+    });
+    if (wrongUnit.valid || wrongUnit.rowErrors.A.length === 0) {
+      fail(`Round 2 Fix 1 wrong unit must fail Row A: ${JSON.stringify(wrongUnit)}`);
+    }
+    const reusedCitation = validateSynC3Submission({
+      draftRevision: 2,
+      selectedIndependentVar: 'canopyHeatSharePct',
+      trialA: snap20A,
+      trialB: snap60,
+      citations: {
+        A: {
+          plant: { trialId: 'B', trialRevision: 2, metric: 'photosynthesisRate', valueText: '48.8', unit: '/min' },
+          power: { trialId: 'B', trialRevision: 2, metric: 'extDesalKw', valueText: '30.0', unit: 'kW' },
+        },
+        B: validCitations20_60.B,
+      },
+      recommendationId: 'balanced_60_70',
+      reasoningText: 'Trial A (12.2 /min, 10.0 kW) vs Trial B (48.8 /min, 30.0 kW) trade-off with distillation heating.',
+    });
+    if (reusedCitation.valid || reusedCitation.rowErrors.A.length === 0) {
+      fail(`Round 2 Fix 1 reused Trial B citation on Row A must fail Row A: ${JSON.stringify(reusedCitation)}`);
+    }
+
+    // Replaced trial (rev 1 -> rev 3) invalidates old Row A citation (rev 1)
+    const replacedInvalid = validateSynC3Submission({
+      draftRevision: 3,
+      selectedIndependentVar: 'canopyHeatSharePct',
+      trialA: snap40A,
+      trialB: snap60,
+      citations: validCitations20_60,
+      recommendationId: 'balanced_60_70',
+      reasoningText: 'Warming the canopy increases photosynthesis rate while increasing electric desalination boiler power and keeping salinity constant.',
+    });
+    if (replacedInvalid.valid || replacedInvalid.rowErrors.A.length === 0) {
+      fail(`Round 2 replaced trial with stale revision citation must fail Row A: ${JSON.stringify(replacedInvalid)}`);
+    }
+
+    // Valid balanced submission passes (including historical SYN-C3-v1.1 accepted snapshot preservation)
+    const validBalanced = validSingleV2;
+    const histAcceptedSave = normalizeSave({
+      xp: 420,
+      completedModules: ['B06'],
+      completedSyntheses: ['SYN-C3'],
+      acceptedCrisisEvidence: {
+        'SYN-C3': v11BaselineValid.submission,
+      },
+    });
+    if (
+      histAcceptedSave.xp !== 420 ||
+      histAcceptedSave.acceptedCrisisEvidence?.['SYN-C3']?.modelVersion !== 'SYN-C3-v1.1' ||
+      histAcceptedSave.acceptedCrisisEvidence?.['SYN-C3']?.trialB.readings.extDesalKw !== 22.0
+    ) {
+      fail(`Historical SYN-C3-v1.1 accepted snapshot must remain intact: ${JSON.stringify(histAcceptedSave)}`);
+    }
+
+    // Legacy SYN-C3-v1.0 draft recovery preserves trials & reasoning while still requiring bound citations before scoring
+    const v1Draft = normalizeSave({
+      xp: 120,
+      completedModules: ['B06'],
+      crisisEvidenceDrafts: {
+        'SYN-C3': {
+          selectedIndependentVar: 'canopyHeatSharePct',
+          trialA: { ...snap20A, modelVersion: 'SYN-C3-v1.0', readings: { ...snap20A.readings, extDesalKw: 2.0 }, revision: undefined },
+          trialB: { ...snap60, modelVersion: 'SYN-C3-v1.0', readings: { ...snap60.readings, extDesalKw: 22.0 }, revision: undefined },
+          recommendationId: 'balanced_60_70',
+          reasoningText: 'Legacy v1.0 draft reasoning explaining photosynthesis and kW trade-off.',
+        },
+      },
+    }).crisisEvidenceDrafts!['SYN-C3'];
+    if (
+      v1Draft.trialA?.modelVersion !== 'SYN-C3-v1.0' ||
+      v1Draft.trialB?.modelVersion !== 'SYN-C3-v1.0' ||
+      !v1Draft.reasoningText.includes('Legacy v1.0 draft') ||
+      validateSynC3Submission(v1Draft).valid
+    ) {
+      fail(`Round 2 v1.0 draft recovery check failed: ${JSON.stringify(v1Draft)}`);
+    }
+
+    // Fix 2: Stale pre-award submission rejected before first award + Educator Mode 0 XP + v1.0 draft recovery
+    const mem: Record<string, string> = {};
+    const mockStorage = {
+      getItem: (k: string) => (k in mem ? mem[k] : null),
+      setItem: (k: string, v: string) => { mem[k] = v; },
+      removeItem: (k: string) => { delete mem[k]; },
+    };
+    const seed = transactSave(mockStorage, DEFAULT_SAVE, (b) => txCompleteModule(b, 'B06', 1));
+    const draftA = transactSave(mockStorage, seed.save, (b) =>
+      txSaveCrisisDraft(b, 'SYN-C3', {
+        draftRevision: 0,
+        selectedIndependentVar: 'canopyHeatSharePct',
+        trialA: snap20A,
+        trialB: snap60,
+        citations: validCitations20_60,
+        recommendationId: 'balanced_60_70',
+        reasoningText: validBalanced.submission!.reasoningText,
+      })
+    );
+    // Tab B replaces Trial B with 80% before either has completed
+    const draftB = transactSave(mockStorage, draftA.save, (b) =>
+      txSaveCrisisDraft(b, 'SYN-C3', {
+        ...draftA.save.crisisEvidenceDrafts!['SYN-C3'],
+        trialB: snap80B,
+        recommendationId: 'peak_yield_80',
+      })
+    );
+    // Tab A tries to submit older 20%/60% draft -> staleDraftConflict, 0 XP, 80% draft intact, incomplete
+    const staleFirst = await commitSaveTransaction({
+      storage: mockStorage,
+      mutators: [(b) => txSubmitCrisisEvidence(b, 'SYN-C3', validBalanced.submission!)],
+    });
+    if (
+      !staleFirst.staleDraftConflict ||
+      staleFirst.awardedXp !== 0 ||
+      staleFirst.save.completedSyntheses.includes('SYN-C3') ||
+      staleFirst.save.crisisEvidenceDrafts?.['SYN-C3']?.trialB?.settings.canopyHeatSharePct !== 80 ||
+      staleFirst.save.xp !== 120
+    ) {
+      fail(`Round 2 Fix 2 stale pre-award submission must fail cleanly: ${JSON.stringify(staleFirst)}`);
+    }
+
+    // Educator Mode preview awards 0 XP and preserves learner 80% draft
+    const eduRes = await commitSaveTransaction({
+      storage: mockStorage,
+      mutators: [
+        (b) => txSubmitCrisisEvidence(b, 'SYN-C3', validBalanced.submission!, { isEducatorMode: true }),
+      ],
+    });
+    if (eduRes.awardedXp !== 0 || !eduRes.educatorPreview || eduRes.save.xp !== 120) {
+      fail(`Round 2 Educator Mode must award 0 assessed XP: ${JSON.stringify(eduRes)}`);
+    }
+
+    // Now submit valid updated 80% comparison matching current draftRevision -> +300 XP once (total 420)
+    const currentDraft = draftB.save.crisisEvidenceDrafts!['SYN-C3'];
+    const validPeak = validateSynC3Submission({
+      draftRevision: currentDraft.draftRevision,
+      selectedIndependentVar: 'canopyHeatSharePct',
+      trialA: currentDraft.trialA,
+      trialB: currentDraft.trialB,
+      citations: {
+        A: validCitations20_60.A,
+        B: {
+          plant: { trialId: 'B', trialRevision: currentDraft.trialB!.revision, metric: 'photosynthesisRate', valueText: '58.0', unit: '/min' },
+          power: { trialId: 'B', trialRevision: currentDraft.trialB!.revision, metric: 'extDesalKw', valueText: '40.0', unit: 'kW' },
+        },
+      },
+      recommendationId: 'peak_yield_80',
+      reasoningText: 'Trial A (20%) reaches only 12.2 /min at 10.0 kW; Trial B (80%) peaks at 58.0 /min and 28.0 °C with 40.0 kW electric boiler power while keeping distillate at 0.12 g/L.',
+    });
+    if (!validPeak.valid || !validPeak.submission) {
+      fail(`Round 2 updated 80% submission invalid: ${JSON.stringify(validPeak)}`);
+    }
+    const finalCommit = await commitSaveTransaction({
+      storage: mockStorage,
+      mutators: [(b) => txSubmitCrisisEvidence(b, 'SYN-C3', validPeak.submission!)],
+    });
+    if (finalCommit.awardedXp !== 300 || finalCommit.save.xp !== 420 || !finalCommit.save.completedSyntheses.includes('SYN-C3')) {
+      fail(`Round 2 final updated commit failed: ${JSON.stringify(finalCommit)}`);
+    }
+    const replayCommit = await commitSaveTransaction({
+      storage: mockStorage,
+      mutators: [(b) => txSubmitCrisisEvidence(b, 'SYN-C3', validBalanced.submission!)],
+    });
+    if (replayCommit.awardedXp !== 0 || !replayCommit.alreadyCompleted || replayCommit.save.xp !== 420) {
+      fail(`Round 2 replay must award 0 extra XP: ${JSON.stringify(replayCommit)}`);
+    }
+  }
+
   console.log(
-    `PASS: Verified 45 IGCSE modules (135+ quiz Qs, ${REQUIRED_SYLLABUS_TERMS.length} syllabus checkpoints), ${SYNAPSE_LINKS.length} Synapse links, 12 Synthesis crises, Round 1 regressions (Findings 1-4 + commit concurrency + P04). 3D detail min=${minLabMeshes} meshes / ${minLabVerts} verts per lab; Overworld=${worldStats.meshes} meshes / ${worldStats.vertices} verts.`
+    `PASS: Verified 45 IGCSE modules (135+ quiz Qs, ${REQUIRED_SYLLABUS_TERMS.length} syllabus checkpoints), ${SYNAPSE_LINKS.length} Synapse links, ${SYNTHESIS_QUESTS.length} Synthesis crises, Round 1 (Findings 1-4 + commit concurrency + P04) & Round 2 (SYN-C3-v2.0) regressions. 3D detail min=${minLabMeshes} meshes / ${minLabVerts} verts per lab; Overworld=${worldStats.meshes} meshes / ${worldStats.vertices} verts.`
   );
 }
 

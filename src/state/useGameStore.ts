@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { DistrictId, GameSaveState, RewardResult, TimeOfDay } from '../types/science';
+import {
+  DistrictId,
+  GameSaveState,
+  RewardResult,
+  SynC3AcceptedSubmission,
+  SynC3EvidenceDraft,
+  TimeOfDay,
+} from '../types/science';
 import { audioEngine } from '../audio/audioEngine';
 import {
   DEFAULT_SAVE,
@@ -17,6 +24,8 @@ import {
   txCycleTimeOfDay,
   txDiscoverLandmark,
   txResetProgress,
+  txSaveCrisisDraft,
+  txSubmitCrisisEvidence,
   txStartGame,
   txToggleEducatorUnlock,
   txToggleMuted,
@@ -182,10 +191,16 @@ export function useGameStore() {
             `Progress partially saved; ${remainingCount} unsaved change(s) still queued — click Retry Save if needed.`
           );
         }
-        broadcastUpdate();
+        if (!res.staleDraftConflict && !res.educatorPreview) {
+          broadcastUpdate();
+        }
         return {
           awardedXp: res.awardedXp,
           alreadyCompleted: res.alreadyCompleted,
+          educatorPreview: res.educatorPreview,
+          staleDraftConflict: res.staleDraftConflict,
+          latestDraft: res.latestDraft,
+          savedDraft: res.savedDraft,
           persisted: true,
         };
       }
@@ -197,6 +212,7 @@ export function useGameStore() {
       return {
         awardedXp: 0,
         alreadyCompleted: false,
+        educatorPreview: res.educatorPreview,
         persisted: false,
         storageError: res.storageError,
       };
@@ -263,7 +279,31 @@ export function useGameStore() {
 
   const completeSynthesis = useCallback(
     async (synthesisId: string): Promise<RewardResult> => {
-      return runTransaction((base) => txCompleteSynthesis(base, synthesisId));
+      return runTransaction((base) =>
+        txCompleteSynthesis(base, synthesisId, { isEducatorMode: saveRef.current.educatorUnlockAll })
+      );
+    },
+    [runTransaction]
+  );
+
+  const saveCrisisDraft = useCallback(
+    async (crisisId: string, draft: SynC3EvidenceDraft): Promise<RewardResult> => {
+      return runTransaction((base) =>
+        txSaveCrisisDraft(base, crisisId, draft, {
+          isEducatorMode: saveRef.current.educatorUnlockAll,
+        })
+      );
+    },
+    [runTransaction]
+  );
+
+  const submitCrisisEvidence = useCallback(
+    async (crisisId: string, submission: SynC3AcceptedSubmission): Promise<RewardResult> => {
+      return runTransaction((base) =>
+        txSubmitCrisisEvidence(base, crisisId, submission, {
+          isEducatorMode: saveRef.current.educatorUnlockAll,
+        })
+      );
     },
     [runTransaction]
   );
@@ -314,6 +354,8 @@ export function useGameStore() {
     completeModule,
     completeCoreModule,
     completeSynthesis,
+    saveCrisisDraft,
+    submitCrisisEvidence,
     discoverLandmark,
     setActiveDistrict,
     cycleTimeOfDay,
